@@ -237,7 +237,7 @@ def test_an_entry_with_an_unknown_case_id_keeps_the_combination_by_name_only(tmp
                                classes=[(1, "K", class_body([40]))]))
     assert m.combinations[0].entries is None
     assert m.table(ec.COMBINATIONS).status == "partly read"
-    assert any("by name only" in w for w in m.warnings)
+    assert any("C" in w and "by name only" in w for w in m.warnings)  # which ones, by name
 
 
 def test_a_count_mismatch_leaves_that_table_unread_and_the_others_read(tmp_path):
@@ -245,7 +245,10 @@ def test_a_count_mismatch_leaves_that_table_unread_and_the_others_read(tmp_path)
     assert m.table(ec.COMBINATIONS).status == "not read"
     assert m.combinations == []
     assert m.table(ec.CASES).status == "read"
-    assert any("combinations were not read" in w for w in m.warnings)
+    assert m.table(ec.COMBINATIONS).reason == "found 3 records where SCIA counts 5"
+    overview.forget()
+    answer = overview.model_contents(model(tmp_path, counts_override={ec.COMBINATIONS: 5}), "combinations")
+    assert answer["not_read"] == ["combinations: found 3 records where SCIA counts 5"]
 
 
 def test_result_class_members_and_its_sub_objects_are_not_records(tmp_path):
@@ -267,6 +270,9 @@ def test_an_untested_version_gives_names_only(tmp_path):
     assert all(c.entries is None for c in m.combinations)
     assert m.table(ec.COMBINATIONS).status == "names only"
     assert any("measured on 19.1 and 24.0 only" in w for w in m.warnings)
+    overview.forget()  # every part says it, not only the overview
+    answer = overview.model_contents(model(tmp_path, stamp="+D_400_25.0.1000.64"), "combinations")
+    assert any("measured on 19.1 and 24.0 only" in w for w in answer["warnings"])
 
 
 def test_a_long_table_header_is_recognised(tmp_path):

@@ -55,7 +55,7 @@ inside a combination. **Update 2026-12-02:** a second reader (`src/llsm/scia/esa
 hinges, line supports with their position along a pile where stored in the measured layout, and loads
 on plates, plate edges and internal edges (`docs/verify/model-contents.md`). Line loads on beams are in
 no model yet; point moments by name only. Blocker (a) of item 1 below is therefore gone for everything
-but line loads on beams. Point supports exist only in the builder for models LLSM builds itself
+but line loads on beams and point moments. LLSM writes point supports only into models it builds itself
 (`src/llsm/scia/builder.py`). What LLSM writes into a saved model: line supports on beams (the
 bedding tool, `src/llsm/scia/esa_xml.py`); variable load groups with their cases, point forces and
 free surface loads, and linear combinations of one case each for the report route

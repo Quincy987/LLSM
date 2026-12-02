@@ -162,7 +162,7 @@ def _table_notes(contents: ec.ModelContents, progids: tuple[str, ...]) -> dict:
         if read.progid not in progids:
             continue
         if read.status == "not read":
-            not_read.append(f"{read.label}: {read.reason} (SCIA counts {read.declared})")
+            not_read.append(f"{read.label}: {read.reason}")
         elif read.status in ("names only", "partly read"):
             known = read.found - read.decoded
             names_only.append(f"{read.label}: {known} of {read.found} by name only"
@@ -189,8 +189,13 @@ def _no_case_matches(out: dict, cases, unknown: list[str], names: list[str]) -> 
 
 
 def _base(path: Path, contents: ec.ModelContents) -> dict:
-    return {"ok": True, "model": str(path), "saved_by": contents.saved_by,
-            "source": "read from the saved file; SCIA not needed, nothing written"}
+    """What every answer carries, so a part never looks complete when the model as a whole is not (an untested
+    SCIA version, references that do not resolve)."""
+    out = {"ok": True, "model": str(path), "saved_by": contents.saved_by,
+           "source": "read from the saved file; SCIA not needed, nothing written"}
+    if contents.warnings:
+        out["warnings"] = list(contents.warnings)
+    return out
 
 
 # --- parts --------------------------------------------------------------------------------------
@@ -219,9 +224,7 @@ def overview(path: Path, contents: ec.ModelContents) -> dict:
         out["combinations_made_by_scia"] = (
             f"{len(made)} more combinations SCIA made itself from the ones above ({' and '.join(p for p in parts if p)}); "
             "left out here, ask with include_generated")
-    notes = _table_notes(contents, tuple(ec.LABELS))
-    out.update(notes)
-    out["warnings"] = contents.warnings
+    out.update(_table_notes(contents, tuple(ec.LABELS)))
     out["ask_next"] = ("part='combinations' (name, kind, cases filters) for factors; 'result_classes'; 'supports'; "
                        "'loads' (cases filter) for loads per case; 'cases' for the load cases")
     return out

@@ -274,8 +274,8 @@ class ModelContents:
     free_surface_loads: list[FreeSurfaceLoad] = field(default_factory=list)
     members: list[Member] = field(default_factory=list)
     line_supports: list[LineSupport] = field(default_factory=list)
-    tables: list[TableRead] = field(default_factory=list)
-    warnings: list[str] = field(default_factory=list)
+    tables: list[TableRead] = field(default_factory=list)  # per table: read, partly, names only, not read
+    warnings: list[str] = field(default_factory=list)  # what the tables cannot say (version, unresolved names)
     counts: dict[str, int] = field(default_factory=dict)  # SCIA's own counts of the model's geometry
 
     def table(self, progid: str) -> TableRead | None:
@@ -592,8 +592,9 @@ def read_contents(path: Path) -> ModelContents:
             reads.append(TableRead(progid, LABELS[progid], 0, 0, 0, "absent"))
             return []
         if len(found) != count or any(o.name is None for o in found):
-            reads.append(TableRead(progid, LABELS[progid], count, len(found), 0, "not read",
-                                   f"found {len(found)} records where SCIA counts {count}"))
+            reason = (f"found {len(found)} records where SCIA counts {count}" if len(found) != count
+                      else "a record without a readable name")
+            reads.append(TableRead(progid, LABELS[progid], count, len(found), 0, "not read", reason))
             return None
         return found
 
@@ -718,13 +719,6 @@ def read_contents(path: Path) -> ModelContents:
     if generated_objects:
         done(GENERATED_LOADS, generated_objects, 0, names_only=True, reason="made by SCIA from other loads")
 
-    for read in reads:
-        if read.status == "partly read":
-            warnings.append(f"{read.found - read.decoded} of {read.found} {read.label} are known by name only "
-                            "(a record outside the measured layout).")
-        elif read.status == "not read":
-            warnings.append(f"The {read.label} were not read: {read.reason}.")
-
     members, supports = _members_and_line_supports(raw, declared, beams)
     expected = declared.get(LINE_SUPPORTS, 0)
     if expected or supports:
@@ -736,8 +730,6 @@ def read_contents(path: Path) -> ModelContents:
         else:
             reads.append(TableRead(LINE_SUPPORTS, LABELS[LINE_SUPPORTS], expected, len(supports), 0, "not read",
                                    f"found {len(supports)} records where SCIA counts {expected}"))
-            warnings.append(f"The {LABELS[LINE_SUPPORTS]} were not read: found {len(supports)} records where SCIA "
-                            f"counts {expected}.")
             supports = []
 
     return ModelContents(
