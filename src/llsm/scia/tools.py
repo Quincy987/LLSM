@@ -892,6 +892,20 @@ def get_beam_inner_forces(ctx: LlsmContext, beam: str, load_case: str) -> dict:
     return _load_beam_result(ctx, beam_name=beam, load_case=load_case, result_kind="inner_forces")
 
 
+def model_contents(ctx: LlsmContext, model_path: str, part: str | None = None, name: str | None = None,
+                   kind: str | None = None, cases: str | None = None, include_generated: bool = False) -> dict:
+    """What is in a saved model (combinations, result classes, supports, loads); read-only, no SCIA needed.
+
+    ``ctx`` is unused: the answer comes from the file, not from the model being built in the chat."""
+    from ..contents import overview
+    from . import model_lookup
+
+    found = model_lookup.resolve_model(model_path)
+    if found.path is None:
+        return {"ok": False, "model": model_path, "candidates": found.candidates, "problem": found.problem}
+    return overview.model_contents(found.path, part, name, kind, cases, include_generated)
+
+
 def get_beam_deflection(ctx: LlsmContext, beam: str, load_case: str) -> dict:
     """Deflections (mm) and rotations (mrad) of a member, with the model's largest deflection in that case.
 

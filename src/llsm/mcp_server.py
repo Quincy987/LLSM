@@ -137,6 +137,10 @@ def _async_tool(mcp: FastMCP, fn: Callable, executor: ThreadPoolExecutor | None 
     return _wrapped
 
 
+from .llm.tools import TOOL_DEFS as _TOOL_DEFS  # noqa: E402
+
+_MODEL_CONTENTS_DOC = next(t["description"] for t in _TOOL_DEFS if t["name"] == "model_contents")
+
 # --- Shared instructions string (used by both transports) ---
 INSTRUCTIONS_BASE = (
     "LLSM drives SCIA Engineer to build structural models from natural language.\n\n"
@@ -160,6 +164,9 @@ INSTRUCTIONS_BASE = (
     "(path_mm and step_mm, no rule) is only for an explicit step or a custom axle list.\n\n"
     "For a results report of an existing saved model: report_preview, then report_write, "
     "then report_status until it is done.\n\n"
+    "Questions about what is in a saved model (combinations and their factors, result classes, supports, "
+    "hinges, the loads of a case): model_contents with the file name; narrow it with part, name, kind and "
+    "cases instead of asking for everything. Say what it lists under not_read and names_only.\n\n"
     "Calculating a model built in the chat: push_model gives calc_estimate_s. Before run_analysis tell the "
     "engineer in their language that you calculate it and roughly how long it takes (e.g. 'ik reken het door, dat duurt ongeveer 40 s'). run_analysis may answer needs_confirmation (a long calculation): ask the engineer "
     "once, then call run_analysis(confirm=true). status running: call run_analysis again. With the results, say "
@@ -613,6 +620,12 @@ def _register_common_tools(mcp: FastMCP) -> None:
                 "report": preview["report"], "formats": preview["formats"],
                 "minutes_estimated": preview.get("minutes_estimated"), "outputs_planned": preview.get("outputs_planned")}
 
+    def model_contents(model_path: str, part: str | None = None, name: str | None = None, kind: str | None = None,
+                       cases: str | None = None, include_generated: bool = False) -> dict:
+        """What is in a saved model; see the description in llsm.llm.tools (same text)."""
+        return scia_tools.model_contents(_ctx, model_path, part=part, name=name, kind=kind, cases=cases,
+                                         include_generated=include_generated)
+
     def report_status(job: str, wait_s: float = 240) -> dict:
         """Wait (at most 4 minutes) for a print started by report_write, and return where it is.
 
@@ -638,6 +651,9 @@ def _register_common_tools(mcp: FastMCP) -> None:
         _async_tool(mcp, _fn)
     # Two status calls at once must not queue behind each other (2 x 240 s > the CLI's 300 s).
     _async_tool(mcp, report_status, executor=None)
+    # Reads a file only (up to a minute on a large model): it must not hold up the SCIA worker.
+    model_contents.__doc__ = _MODEL_CONTENTS_DOC
+    _async_tool(mcp, model_contents, executor=None)
 
 
 def _register_stdio_only_tools(mcp: FastMCP) -> None:
