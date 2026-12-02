@@ -472,3 +472,11 @@ def test_the_cli_survives_a_name_outside_the_console_code_page(tmp_path, monkeyp
     assert cli.main([str(path), "--part", "combinations"]) == 0
     sys.stdout.flush()
     assert b"co\xf6rdinaat ?" in raw.getvalue()
+
+
+def test_empty_arguments_from_a_chat_are_no_filter(tmp_path):
+    overview.forget()
+    path = model(tmp_path)
+    answer = overview.model_contents(path, "combinations", name="", kind=" ", cases="")
+    assert answer["ok"] is True and [r["combination"] for r in answer["rows"]] == ["UGT1", "BGT1"]
+    assert "filters_ignored" not in overview.model_contents(path, "overview", name="", cases=[])

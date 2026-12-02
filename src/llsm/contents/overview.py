@@ -434,6 +434,13 @@ def load_cases(path: Path, contents: ec.ModelContents) -> dict:
 def model_contents(path: Path, part: str | None = None, name: str | None = None, kind: str | None = None,
                    cases: str | list[str] | None = None, include_generated: bool = False) -> dict:
     """One answer about the saved model at ``path`` (already resolved)."""
+    # A chat often fills an optional argument it does not need with "" or [] : that is no filter, not a filter
+    # on nothing (cases="" would otherwise match no case and refuse the question).
+    name, kind = (v.strip() or None if isinstance(v, str) else v for v in (name, kind))
+    if isinstance(cases, str):
+        cases = cases.strip() or None
+    elif isinstance(cases, list):
+        cases = [c for c in cases if isinstance(c, str) and c.strip()] or None
     part = (part or "overview").strip().lower().replace(" ", "_")
     aliases = {"combinaties": "combinations", "combis": "combinations", "classes": "result_classes",
                "resultaatklassen": "result_classes", "opleggingen": "supports", "scharnieren": "supports",
