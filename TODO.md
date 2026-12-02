@@ -31,7 +31,8 @@ Plan: `docs/09-plan-v0.4-existing-models.md` (order) + `docs/08-plan-v0.4-vibemo
 - [x] Reader for nodes, plates, load groups, load cases, point forces (`read_loads`), checked against SCIA's object log
 - [x] `llsm moving-load` + MCP tools; hand case end to end, 12/12 loads and 3/3 cases confirmed
 - [ ] Find the UCS value that an update sets from 1012 to 0 (same mechanism as the code-manager 100 → 0?)
-- [ ] Decode combinations in the reader, then write the envelope (S8)
+- [x] Decode combinations in the reader (`model_contents`, docs/verify/model-contents.md)
+- [ ] Write the moving-load envelope (S8), now that it can be read back
 - [ ] Mail Tom and Sophie the five questions (docs/10 §5): model copy, vehicle, deck type, skew, naming
 
 ## Report (docs/13, verify: docs/verify/report.md)
@@ -42,15 +43,21 @@ Plan: `docs/09-plan-v0.4-existing-models.md` (order) + `docs/08-plan-v0.4-vibemo
 
 ## People
 - [ ] Reply to the hands-on engineer: real geo table + model copy; confirm GEF; k variant/units
-- [ ] Ask constructeurs how forces go to IDEA / peaks (what goes in: answered by Berber for plates and Geert for 1D members, docs/11 §8; how peaks are treated: still open)
+- [x] Ask constructeurs how forces go to IDEA / peaks (Berber for plates, Geert for 1D members; peaks: Geert 2026-12-02, by the combination key at each peak, docs/11 §8)
 - [ ] Remind the other engineers; mail the one not yet asked
 - [ ] Geotechnical colleague for layer rule + units
-- [ ] Geert: model copy with piles, his IDEA input for one section, the belastingnota; which of his five saves most time (draft reply 2026-11-25, not sent yet)
+- [x] Geert: model copy (bridge N01), IDEA method, belastingnota 3.1 (answer 2026-12-02, docs/14 §2b)
+- [ ] Geert: which of his five saves most time; open his IDEA screenshot (inline in the 2026-12-02 mail) and the belastingnota 3.1 attachment
 
 ## Wishes from Geert (docs/14, order in docs/09 update 2026-11-25)
-- [ ] Read combination contents (type, case, factor) from a saved model (same item as Phase 3 "Decode combinations in the reader")
-- [ ] Edit factors in existing combinations of one kind (docs/12 §8)
-- [ ] Read point supports and hinges from a saved model, plus line loads on beams and loads on plates; check against SCIA's object log
+- [x] Read combination contents (type, case, factor) from a saved model (`model_contents`, docs/verify/model-contents.md)
+- [ ] Edit factors in existing combinations of one kind (docs/12 §8): the reader is there, the writer is not
+- [x] Read point supports, hinges, line hinges and loads on plates and edges; checked against SCIA's object log and fixtures with known values
+- [ ] Line loads on beams: in no model yet; read them once a model has them (and point moments: SCIA's batch tool would not write one to measure)
+- [ ] Free line loads with more than two points, and edge positions given absolute or from the end: by name / "not read" now
+- [ ] IDEA from the combination key at a given point (Geert's simple start, docs/11 §8): reuse the toetsmodel's code; needs results at a point per case
+- [ ] Bedding and moving-load previews take ~3 min on a 770 MB model (read_esa scans every block): read members and line supports from their own tables, as esa_contents does
+- [ ] Report tool: a report name with spaces fails both ways: refused as typed, and ESA_XML "Unable to open existing document" (after 35 min) with SCIA's stored ".20" name (bridge N01, docs/verify/model-contents.md)
 - [ ] Geometry spike on a copy: move nodes, add members and hinges via the XML update; do supports and loads follow (read back)
 - [ ] Copy piles with length, section, beddings and supports; hinged connection
 - [ ] Concurrent M, N, V at candidate sections of a 1D member for IDEA (docs/11 §8)

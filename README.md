@@ -10,12 +10,13 @@ Inspired by VibeModel (the Revit equivalent, internal).
 
 Every release and what it changed: [`CHANGELOG.md`](CHANGELOG.md).
 
-- ✅ **Build a model from a chat** (chat → ADM model → SCIA with a mesh): chat panel, CLI and an MCP server (32 tools in all), Claude Code / API / OpenAI / Gemini / local backends. [`docs/06-phase0-results.md`](docs/06-phase0-results.md)
+- ✅ **Build a model from a chat** (chat → ADM model → SCIA with a mesh): chat panel, CLI and an MCP server (33 tools in all), Claude Code / API / OpenAI / Gemini / local backends. [`docs/06-phase0-results.md`](docs/06-phase0-results.md)
 - ✅ **Calculate a chat-built model and read the forces back**: pushed into a copy of LLSM's start model (`llsm start-model <template.esa>`, once per computer), a saved copy is calculated by SCIA's batch program while SCIA stays open; about 30 s for a small model, 150 s for 200 members with 10 load cases. Materials take their stiffness and weight from SCIA's library by grade (C30/37, S235); a beam on a pin and rollers is held against twisting by LLSM, a real mechanism is refused. Forces and deflections per member at its ends and extremes. [`docs/verify/calc-run.md`](docs/verify/calc-run.md)
 - ✅ **Beddings on a saved model** (v0.3.6): soil layers onto the piles, a checked new file next to the model. [`docs/verify/phase1-bedding.md`](docs/verify/phase1-bedding.md)
 - ✅ **Pilot readiness** (v0.3.7): LLSM only manages the SCIA it started, `install.cmd`, `llsm diagnose`. [`docs/verify/phase2-pilot.md`](docs/verify/phase2-pilot.md)
 - ✅ **Moving load on a saved model** (v0.3.11): one load case per vehicle position along a road. [`docs/verify/phase3-moving-load.md`](docs/verify/phase3-moving-load.md)
 - ✅ **Results report of a saved model** (v0.3.12): SCIA's own engineering report as PDF, checked for results. [`docs/verify/report.md`](docs/verify/report.md)
+- ✅ **What is in a saved model** (unreleased): combinations with their factor per load case, result classes, point supports, hinges, line hinges, line supports along piles and the loads per case, read from the file without SCIA. [`docs/verify/model-contents.md`](docs/verify/model-contents.md)
 - ✅ **Traffic by the toetsmodel's rules** (v0.3.13, v0.3.14): LM1 per notional lane at the plaatbruggen toetsmodel's positions, from a plain request that names the file. [`docs/verify/phase4-traffic-rules.md`](docs/verify/phase4-traffic-rules.md)
 - ✅ **Model builder fixes** (v0.3.15): a load case takes its action type from its group, duplicate names are refused. [`docs/verify/builder-rules.md`](docs/verify/builder-rules.md)
 - ✅ **Locally hosted models**: a local server's models are listed under Switch Model, a local chat has the SCIA tools on, and a 35B model builds simple beam models; 7B models do not. [`docs/verify/local-models.md`](docs/verify/local-models.md)
@@ -159,6 +160,21 @@ Coordinates in mm, axle loads in kN (downward), offsets behind the front axle. O
 
 ---
 
+## What is in an existing model
+
+Ask what a saved model holds: its combinations and the factor of each load case in them, the result classes, supports and hinges, and the loads of a case. LLSM reads the file; SCIA is not needed and nothing is written. In the chat: "welke combinaties zitten er in brug.esa", "met welke factor zitten BG06-1 t/m BG06-18 in de BGT-freq combinaties". Without a chat:
+
+```powershell
+.venv\Scripts\llsm contents brug.esa
+.venv\Scripts\llsm contents brug.esa --part combinations --kind BGT --name freq --cases "BG06-1..BG06-18"
+.venv\Scripts\llsm contents kademuur.esa --part supports
+.venv\Scripts\llsm contents brug.esa --part loads --cases BG13
+```
+
+Combinations SCIA makes itself (copies named `<name>.1`, the expansion of EN code combinations) are left out unless `--include-generated`. What is not read is said: point moments and the loads SCIA generates by name only, a position along an edge given absolute or from its end as "not read". Saved by SCIA 19.1 or 24.0; another version gives names and counts. A model of several hundred MB takes about half a minute. Details: `docs/verify/model-contents.md`.
+
+---
+
 ## Results report of an existing model
 
 Print the engineering report stored in a saved SCIA model (SCIA's own report: tables, units, pictures) as PDF, and check that it really holds results. SCIA prints from a copy; the model is never changed. Close SCIA first; a print takes a few minutes per format.
@@ -184,7 +200,7 @@ LLSM/
 │   ├── mcp_server.py           # MCP wrapper — SCIA tools exposed to Claude Code
 │   ├── mcp_supervisor.py       # keeps the persistent MCP server child running
 │   ├── mcp_guard.py            # who may talk to the local MCP server (token)
-│   ├── cli.py                  # llsm: headless CLI + bedding / moving-load / report / diagnose
+│   ├── cli.py                  # llsm: headless CLI + bedding / moving-load / report / contents / diagnose
 │   ├── panel.py                # Tk chat panel docked to SCIA
 │   ├── diagnose.py             # llsm diagnose: can this computer run LLSM?
 │   ├── answer_rules.py         # how an answer is shaped for the chat pane
@@ -196,6 +212,12 @@ LLSM/
 │   │   ├── builder.py          # ADM model builder (new models)
 │   │   ├── tools.py            # LLM-callable tool functions
 │   │   ├── esa_file.py         # read a saved .esa without SCIA
+│   │   ├── esa_contents.py     # combinations, classes, supports, hinges, loads of a saved .esa
+│   │   ├── calc.py             # calculate a chat-built model by the batch route
+│   │   ├── start_model.py      # LLSM's start model for that route
+│   │   ├── grades.py           # material grades from SCIA's library
+│   │   ├── stability.py        # free motions of a chat-built model
+│   │   ├── xmlio.py            # read SCIA's XML results export
 │   │   ├── esa_xml.py          # update a saved model through ESA_XML.exe
 │   │   ├── load_xml.py         # XML for load groups, cases, point and surface loads
 │   │   ├── model_lookup.py     # find a saved model by its file name
@@ -205,6 +227,7 @@ LLSM/
 │   ├── traffic_rules/          # the toetsmodel's lane and position rules mapped onto a deck
 │   │   └── _toetsmodel/        # vendored from the plaatbruggen toetsmodel (UPSTREAM.md)
 │   ├── report/                 # print and check a saved model's engineering report
+│   ├── contents/               # what is in a saved model: answers and llsm contents
 │   ├── llm/                    # backends: claude-code, api, openai, gemini,
 │   │                           # openai-compatible + credentials + tool loop
 │   ├── conversation/           # panel session logic, view, menu, theme
@@ -238,7 +261,7 @@ LLSM/
 
 What was tested, and how, per phase: [`docs/verify/`](docs/verify/) (route spike, beddings, pilot, moving load, traffic rules, report, builder rules, chat formatting).
 
-## Current tool surface (32 tools)
+## Current tool surface (33 tools)
 
 - **Model defs**: `new_model`, `add_material` (with the grade the engineer names, e.g. C30/37 or S235, from SCIA's library), `add_rectangular_section` (width x height)
 - **Geometry**: `add_node`, `add_beam`, `update_node`, `set_member_endpoints`, `set_member_cross_section`, `delete_object`
@@ -250,6 +273,7 @@ What was tested, and how, per phase: [`docs/verify/`](docs/verify/) (route spike
 - **Beddings on a saved model**: `bedding_preview`, `bedding_apply`
 - **Moving load on a saved model**: `moving_load_preview`, `moving_load_apply` (an even step, or `rule='toetsmodel'`: LM1 per notional lane at the plaatbruggen toetsmodel's positions, wheels as 0.4 × 0.4 m surface loads)
 - **Results report of a saved model**: `report_preview`, `report_write`, `report_status`
+- **What is in a saved model**: `model_contents` (read-only; also in the API and local chats)
 
 Names are unique per model: an `add_*` with a name that already exists is refused and adds nothing.
 

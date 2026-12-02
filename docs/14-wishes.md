@@ -29,12 +29,13 @@ know yet what is wanted).
 | Geert, 11-12 | Reuse the toetsmodel: "De broncode in python zouden we eventueel ook om kunnen bouwen" | works | Traffic rules reused, 0 mismatches over 455 cases (`docs/verify/phase4-traffic-rules.md`) | — |
 | Sebastiaan, 11-12 | "Het voordeel van de componenten is weer dat je precies weet wat ze doen" | rule | Every tool is a tested component; the AI fills in the input ([10](10-plan-moving-load.md) §0) | — |
 | Sebastiaan, 11-12; Berber, 11-12 | Sebastiaan: "een SCIA Engineering report … alle resultaten van de verschillende belastingsgevallen en resultaatklassen op alle onderdelen van de constructie geordend"; Berber: "het maken van een engineeringsreport" is "handmatig altijd veel werk" | partly | Tools `report_preview` / `report_write` / `report_status`, CLI `llsm report`; `docs/verify/report.md`; [13](13-plan-report.md) | The standard LLSM template and its gate ([13](13-plan-report.md) §2, §4.1) need SCIA's GUI |
-| Sebastiaan, 10-30 | "geen licentie op een LLM" | partly | CLI `llsm bedding`, `llsm moving-load` and `llsm report` work without a chat; a local model from the menu builds new models (`docs/verify/local-models.md`) | The local chat has 18 tools: no beddings, traffic or report. Not run on Ollama or with a real SCIA push and calculation (`docs/verify/local-models.md`, "Not verified") |
+| Sebastiaan, 10-30 | "geen licentie op een LLM" | partly | CLI `llsm bedding`, `llsm moving-load`, `llsm report` and `llsm contents` work without a chat; a local model from the menu builds new models (`docs/verify/local-models.md`) | The local chat has 19 tools: `model_contents`, but no beddings, traffic or report. Not run on Ollama or with a real SCIA push and calculation (`docs/verify/local-models.md`, "Not verified") |
 | Geert, 11-24 | Move the whole model "inclusief alle belastingen en opleggingen met {x} meter" | not yet | — | See §2 |
 | Geert, 11-24 | Two piles at {x}, {y} "met dezelfde lengte, doorsnede, beddingen en opleggingen", "scharnierend … zodat ze enkel een axiale kracht opnemen" | partly | Beddings on a pile the engineer drew: bedding tool | See §2 |
 | Geert, 11-24 | Read the new belastingnota for kademuren, then "alle belastinggevallen aan je kademuur model toevoegt"; or a reference design's report | not yet | — | See §2 |
-| Geert, 11-24 | "in alle BGT-frequente belastingcombinaties de combinatiefactor van belastinggevallen {x} t/m {x} aanpassen naar {x}" | not yet | [12](12-plan-combinations.md) §8 (edit mode) | See §2 |
+| Geert, 11-24 | "in alle BGT-frequente belastingcombinaties de combinatiefactor van belastinggevallen {x} t/m {x} aanpassen naar {x}" | partly | Reading: tool `model_contents` shows the factor of a range of cases in every combination of one kind (`docs/verify/model-contents.md`); [12](12-plan-combinations.md) §8 (edit mode) | Writing a changed factor: never done (see §2) |
 | Geert, 11-24 | "op mogelijk maatgevende locaties voor een doorsnedetoets in UGT, de combinaties van optredende momenten, normaalkrachten en dwarskrachten klaarzetten om in IDEA" | partly | SCIA's own report of a saved model, calculated on a copy if needed (`docs/verify/report.md`); [11](11-plan-results-to-idea.md) §8 | See §2 |
+| Geert, 12-02 | IDEA from the combination key: per peak of mxD+/-, myD+/- and shear the governing combination key, expanded linearly to all basic quantities at that spot, then the same for SLS char and freq; start: "dat je bijvoorbeeld hebt achterhaald dat de piek van MxD- in UGT optreedt op bepaalde x,y,z coördinaten" and LLSM gives the basic quantities there | partly | Expanding a key needs the combination contents: read (`model_contents`); method and reuse of the toetsmodel: [11](11-plan-results-to-idea.md) §8 | Results at a point per case for a saved model |
 
 **Calculation from the chat** (behind every results wish of a chat-built model): on `main`,
 `run_analysis` reports `ok` only when SCIA returns forces, and on the gemeente licence it does not:
@@ -49,7 +50,12 @@ What the saved-model reader (`src/llsm/scia/esa_file.py`) knows: beams, line sup
 (counted per pile, their position along the pile not decoded), nodes, plates, load groups, load
 cases, free point forces, point forces on beams, free surface loads (in the measured layout). It
 does **not** read point supports in nodes, hinges, line loads on beams, loads on plates, or what is
-inside a combination. Point supports exist only in the builder for models LLSM builds itself
+inside a combination. **Update 2026-12-02:** a second reader (`src/llsm/scia/esa_contents.py`, tool
+`model_contents`) reads combinations with their factors, result classes, point supports, hinges, line
+hinges, line supports with their position along a pile where stored in the measured layout, and loads
+on plates, plate edges and internal edges (`docs/verify/model-contents.md`). Line loads on beams are in
+no model yet; point moments by name only. Blocker (a) of item 1 below is therefore gone for everything
+but line loads on beams. Point supports exist only in the builder for models LLSM builds itself
 (`src/llsm/scia/builder.py`). What LLSM writes into a saved model: line supports on beams (the
 bedding tool, `src/llsm/scia/esa_xml.py`); variable load groups with their cases, point forces and
 free surface loads, and linear combinations of one case each for the report route
@@ -76,6 +82,18 @@ loads or loads on plates.
    report, on a copy calculated first if needed.
    Choosing the sections and putting the concurrent M, N and V together is not built
    ([11](11-plan-results-to-idea.md) §8).
+
+## 2b. Geert's answer (mail 2026-12-02)
+
+1. **A model copy**: bridge N01, `model_ontwerpwijzigingv3.esa` on the G: share (Tennispark, Brug N01,
+   Werkmap Geert). Read with `model_contents`: 55 cases, 68 combinations (34 his own), 12 result
+   classes, 26 point supports, 7 hinges, 6 line hinges, 338 line supports, loads on plates and edges.
+2. **Forces to IDEA**: the quick way he used (maxima of all six quantities in one section) mixes basic
+   and design quantities and forces that never occur together; wanted is the toetsmodel's method per
+   combination key ([11](11-plan-results-to-idea.md) §8). This also answers how peaks are treated: by
+   the key at the peak, not by smoothing.
+3. **Belastingnota 3.1** for kademuren: forwarded by Lester Neijzing the same day; not yet formally
+   approved by V&OR.
 
 ## 3. What recurs
 - **Combinations**: Sebastiaan (10-30), Berber (11-12), Geert (11-24); Sophie against generating

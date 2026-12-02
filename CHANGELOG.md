@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Vraag wat er in een opgeslagen model zit.** "Welke combinaties zitten er in brug.esa?", "met welke factor zitten BG06-1 t/m BG06-18 in de BGT-freq combinaties?", "welke opleggingen en scharnieren?", "wat staat er in BG13?": de nieuwe tool `model_contents` leest het het .esa-bestand zelf, zonder SCIA, en schrijft niets. Combinaties met per belastinggeval de factor en hun soort (omhullende, lineair, EN), resultaatklassen, puntopleggingen (vrij / star / veer in MN/m, in het assenstelsel van de knoop of globaal), scharnieren op staven, lijnscharnieren op plaatranden, lijnveren langs palen, en per belastinggeval de lasten op platen, plaatranden, interne randen en vrije vlak-, lijn- en puntlasten met waarde. Combinaties die SCIA zelf maakt (kopieën `<naam>.1`, uitgeklapte EN-combinaties) blijven weg tenzij gevraagd. Wat niet gemeten is staat er met naam bij, nooit geraden: puntmomenten, door SCIA gegenereerde lasten, een positie die absoluut of vanaf het eind is opgegeven. Ook zonder chat: `llsm contents <model> [--part combinations --kind BGT --cases "BG06-1..BG06-18"]`, en in de API- en lokale chat. Gemeten op vier bestanden die SCIA zelf met bekende waarden schreef (alles exact terug) en op Geerts brug N01 en twee kademuren (alles gelezen, 1 tot 33 s). Nog niet naast SCIA's eigen tabellen gelegd: het rapport van N01 liet zich niet afdrukken; vijf combinaties om in SCIA na te kijken staan in het verificatiedocument. docs/verify/model-contents.md
+
+### Documentation
+- **Geerts antwoord van 2 december** in het wensenregister: zijn brugmodel N01 (gelezen), zijn manier voor IDEA via de combinatiesleutel bij elke piek (docs/11 §8, hergebruik van het toetsmodel), en de belastingnota 3.1 voor kademuren. Zijn combinaties blijken omhullenden met een factor per geval, geen EN-normcombinaties (docs/12 §8).
+
 ## v0.3.21 — Calculate a chat-built model with real materials (2026-11-25)
 
 ### Added
