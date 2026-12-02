@@ -442,13 +442,29 @@ def model_contents(path: Path, part: str | None = None, name: str | None = None,
     except (EsaFormatError, OSError) as error:
         return {"ok": False, "model": str(path), "problem": str(error)}
     if part == "combinations":
-        return combinations(path, contents, name, kind, cases, include_generated)
-    if part == "result_classes":
-        return result_classes(path, contents, name)
-    if part == "supports":
-        return supports(path, contents, name)
-    if part == "loads":
-        return loads(path, contents, cases)
-    if part == "cases":
-        return load_cases(path, contents)
-    return overview(path, contents)
+        answer = combinations(path, contents, name, kind, cases, include_generated)
+    elif part == "result_classes":
+        answer = result_classes(path, contents, name)
+    elif part == "supports":
+        answer = supports(path, contents, name)
+    elif part == "loads":
+        answer = loads(path, contents, cases)
+    elif part == "cases":
+        answer = load_cases(path, contents)
+    else:
+        answer = overview(path, contents)
+    given = {"name": name, "kind": kind, "cases": cases, "include_generated": include_generated or None}
+    ignored = [f for f, value in given.items() if value is not None and f not in _FILTERS[part]]
+    if ignored:  # the answer must not look filtered when it is not
+        answer["filters_ignored"] = {"filters": ignored, "why": f"part '{part}' takes {', '.join(_FILTERS[part]) or 'none'}"}
+    return answer
+
+
+_FILTERS = {  # which filters each part applies
+    "overview": (),
+    "combinations": ("name", "kind", "cases", "include_generated"),
+    "result_classes": ("name",),
+    "supports": ("name",),
+    "loads": ("cases",),
+    "cases": (),
+}

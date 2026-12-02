@@ -258,7 +258,7 @@ class ModelContents:
     saved_by: str | None
     cases: dict[int, str]  # own id -> name
     case_actions: dict[str, int]  # 0 permanent, 1 variable
-    groups: list[tuple[str, int, int]]  # name, relation (0 standard, 1 exclusive, 2 together), load (0 permanent, 1 variable)
+    groups: list[tuple[str, int | None, int | None]]  # name, relation (0 standard, 1 exclusive, 2 together), load (0 permanent, 1 variable)
     combinations: list[Combination]
     nonlinear: list[str]
     result_classes: list[ResultClass]
@@ -624,7 +624,8 @@ def read_contents(path: Path) -> ModelContents:
     actions: dict[str, int] = {}
     if case_objects is not None:
         cases = {o.own_id: o.name for o in case_objects}
-        actions = {o.name: o.body[3] for o in case_objects if len(o.body) > 3}
+        if tested:  # offset 3 as read_loads measured it, on 19.1 and 24.0
+            actions = {o.name: o.body[3] for o in case_objects if len(o.body) > 3}
         unique = len(set(cases.values())) == len(cases) == len(case_objects)
         done(CASES, case_objects, len(case_objects) if unique else 0,
              reason="" if unique else "two load cases share a name or an id")
@@ -633,8 +634,9 @@ def read_contents(path: Path) -> ModelContents:
     group_objects = walked(GROUPS)
     groups = []
     if group_objects is not None:
-        groups = [(o.name, o.body[1], o.body[3]) for o in group_objects if len(o.body) > 3]
-        done(GROUPS, group_objects, len(groups))
+        groups = [(o.name, o.body[1], o.body[3]) if tested and len(o.body) > 3 else (o.name, None, None)
+                  for o in group_objects]
+        done(GROUPS, group_objects, sum(1 for g in groups if g[1] is not None))
 
     # Combinations, SCIA's own copies tied to the one they came from.
     combinations: list[Combination] = []

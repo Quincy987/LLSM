@@ -54,6 +54,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--include-generated", action="store_true", help="Also the combinations SCIA made itself.")
     parser.add_argument("--json", action="store_true", help="Print the answer as JSON.")
     args = parser.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):  # redirected output on Windows is cp1252; names may hold any character
+        sys.stdout.reconfigure(errors="replace")
 
     found = model_lookup.resolve_model(args.model)
     if found.path is None:

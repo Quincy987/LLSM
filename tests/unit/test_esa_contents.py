@@ -266,6 +266,7 @@ def test_a_class_member_of_another_type_is_not_guessed(tmp_path):
 
 def test_an_untested_version_gives_names_only(tmp_path):
     m = ec.read_contents(model(tmp_path, stamp="+D_400_25.0.1000.64"))
+    assert m.case_actions == {} and m.groups == [("LG1", None, None), ("Verkeer", None, None)]
     assert [c.name for c in m.combinations] == ["UGT1", "BGT1", "UGT1.1"]
     assert all(c.entries is None for c in m.combinations)
     assert m.table(ec.COMBINATIONS).status == "names only"
@@ -445,3 +446,27 @@ def test_two_questions_at_once_read_the_file_once(tmp_path, monkeypatch):
     for t in threads:
         t.join()
     assert len(calls) == 1
+
+
+def test_a_filter_the_part_does_not_take_is_said(tmp_path):
+    overview.forget()
+    path = model(tmp_path)
+    answer = overview.model_contents(path, "loads", name="UGT1", cases="BG1")
+    assert answer["filters_ignored"]["filters"] == ["name"]
+    assert "filters_ignored" not in overview.model_contents(path, "combinations", name="UGT1", cases="BG1")
+
+
+def test_the_cli_survives_a_name_outside_the_console_code_page(tmp_path, monkeypatch, capsys):
+    import io
+    import sys
+
+    from llsm.contents import cli
+
+    overview.forget()
+    path = model(tmp_path, combos=[(40, "coördinaat ✓", combination_body(0, [(1, 1.3)]))],
+                 classes=[(1, "K", class_body([40]))])
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252"))
+    assert cli.main([str(path), "--part", "combinations"]) == 0
+    sys.stdout.flush()
+    assert b"co\xf6rdinaat ?" in raw.getvalue()
