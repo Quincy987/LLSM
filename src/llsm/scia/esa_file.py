@@ -205,11 +205,24 @@ def _latest(stamps: set[str]) -> str:
 
 def read_esa(path: Path) -> EsaModel:
     """Read members and line supports from a saved model. Raises EsaFormatError on any doubt."""
+    members, supports, saved_by, warnings = _members_and_supports(Path(path).read_bytes(), Path(path).name)
+    model = EsaModel(members, supports, saved_by)
+    model.warnings.extend(warnings)
+    return model
+
+
+def members_and_supports(data: bytes, name: str) -> tuple[list[Member], list[LineSupport], list[str]]:
+    """What read_esa reads, from bytes already in memory (the contents reader holds the file once)."""
+    members, supports, _, warnings = _members_and_supports(data, name)
+    return members, supports, warnings
+
+
+def _members_and_supports(data: bytes, file_name: str) -> tuple[list[Member], list[LineSupport], str, list[str]]:
     members: dict[str, Member] = {}
     supports: dict[str, LineSupport] = {}
     declared: dict[bytes, int] = {}
     stamps: set[str] = set()
-    for chunk in iter_tables(Path(path).read_bytes()):
+    for chunk in iter_tables(data):
         declared.update((m.group(2), int(m.group(1))) for m in _OBJECT_LOG.finditer(chunk))
         stamps |= _stamps_in(chunk)
         for start, name in names_in(chunk):
@@ -224,19 +237,19 @@ def read_esa(path: Path) -> EsaModel:
     found = {_BEAM_PROGID: len(members), _SUPPORT_PROGID: len(supports)}
     wrong = {k.decode(): (found[k], declared[k]) for k in declared if found[k] != declared[k]}
     if wrong:
-        raise EsaFormatError(f"{Path(path).name}: reader found / SCIA declares {wrong}")
+        raise EsaFormatError(f"{file_name}: reader found / SCIA declares {wrong}")
     if not stamps:
-        raise EsaFormatError(f"{Path(path).name}: no SCIA version stamp found; is this a saved model?")
+        raise EsaFormatError(f"{file_name}: no SCIA version stamp found; is this a saved model?")
 
     saved_by = _latest(stamps)
-    model = EsaModel(list(members.values()), list(supports.values()), saved_by)
+    warnings = []
     for progid, count in found.items():
         if count and progid not in declared:
-            model.warnings.append(f"SCIA logs no object count for {progid.decode()}; the read could not be cross-checked.")
+            warnings.append(f"SCIA logs no object count for {progid.decode()}; the read could not be cross-checked.")
     version = saved_by.split("_")[2]
     if not version.startswith(TESTED_VERSIONS):
-        model.warnings.append(f"Saved by SCIA {version}; this reader was tested on 19.1 and 24.0 only.")
-    return model
+        warnings.append(f"Saved by SCIA {version}; this reader was tested on 19.1 and 24.0 only.")
+    return list(members.values()), list(supports.values()), saved_by, warnings
 
 
 # --- Loads, nodes and plates -------------------------------------------------------------
