@@ -224,7 +224,8 @@ def overview(path: Path, contents: ec.ModelContents) -> dict:
         out["combinations_made_by_scia"] = (
             f"{len(made)} more combinations SCIA made itself from the ones above ({' and '.join(p for p in parts if p)}); "
             "left out here, ask with include_generated")
-    out.update(_table_notes(contents, tuple(ec.LABELS)))
+    # SCIA's generated loads are counted (in counts), never listed: not a table read by name
+    out.update(_table_notes(contents, tuple(p for p in ec.LABELS if p != ec.GENERATED_LOADS)))
     out["ask_next"] = ("part='combinations' (name, kind, cases filters) for factors; 'result_classes'; 'supports'; "
                        "'loads' (cases filter) for loads per case; 'cases' for the load cases")
     return out
