@@ -39,13 +39,18 @@ def landed(data: bytes, key: str) -> bool:
     return sum(c.count(NAMES[key].encode("utf-16le")) for c in iter_tables(data)) > 0
 
 
-all_tables = tables()
-good = []
-for key, body in all_tables.items():
-    data = write(body, WORK / f"each_{key}.esa")
-    ok = landed(data, key)
-    print(key, "landed" if ok else "DROPPED", flush=True)
-    if ok:
-        good.append(key)
-data = write("\n".join(all_tables[k] for k in good), WORK / "objects_fixture.esa")
-print("together:", {k: landed(data, k) for k in good})
+def main() -> None:
+    all_tables = tables()
+    good = []
+    for key, body in all_tables.items():
+        data = write(body, WORK / f"each_{key}.esa")
+        ok = landed(data, key)
+        print(key, "landed" if ok else "DROPPED", flush=True)
+        if ok:
+            good.append(key)
+    data = write("\n".join(all_tables[k] for k in good), WORK / "objects_fixture.esa")
+    print("together:", {k: landed(data, k) for k in good})
+
+
+if __name__ == "__main__":  # variation_fixture.py imports write() and landed() from here
+    main()
