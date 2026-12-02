@@ -58,7 +58,7 @@ id of its source; the reader names the source and the answers leave these out un
 | Model | Saved by | Read time | Tables read | By name only |
 |---|---|---|---|---|
 | Bridge N01 (Geert, `model_ontwerpwijzigingv3.esa`, 769 MB) | 24.0.3015.64 | 33 s | 55 cases, 10 groups, 68 combinations (34 engineer's), 12 classes, 26 point supports, 7 hinges, 6 line hinges, 338 line supports, 30 surface loads on plates, 73 line loads on edges (17 on internal edges), 150 free surface loads | 168 generated loads |
-| LBG kademuur gem / laag | 19.1.3030.32 | 1-4 s | 8 cases, 22 / 26 combinations, 3 classes, 32 point supports, 32 hinges, 319 line supports, 2 + 2 + 9 loads | 1 free line load (not two points), 10 generated |
+| LBG kademuur gem / laag | 19.1.3030.32 | 1-4 s | 8 cases, 22 / 26 combinations, 3 classes, 32 point supports, 32 hinges, 319 line supports, 2 + 2 + 9 loads | 1 free line load (outside the measured layout), 10 generated |
 | Houtmankade laag / hoog | 19.1.4034.32 | 3 s | 12 cases, 52 combinations (incl. EN-Accidental 1 and its expansions), 3 classes, 22 point supports, 198 line supports, loads | 2 point moments, 1 free line load, 2 of 16 free surface loads, 17 generated |
 
 Every table's record count equals SCIA's own count in the file. Line supports along a member: positions read
@@ -113,8 +113,8 @@ follow-up on the same file in one session is instant.
 
 ## Existing tools unharmed
 
-`read_esa` was split so its parsers can run on bytes already in memory; behaviour unchanged (656 unit tests
-pass). On LBG and N01: `report_preview`, `moving_load_preview` (rule) and `bedding_preview` give the same
+`read_esa`, `read_loads` and their tools are not changed: the new reader is a module of its own and calls
+read_esa's record parsers on the member and line-support table blocks only. On LBG and N01: `report_preview`, `moving_load_preview` (rule) and `bedding_preview` give the same
 answers as before (N01: "say which report" and "say which deck", which is right for that model). Their time on
 N01 is unchanged and long (bedding 173 s, moving load 197 s): `read_esa` scans every block of the file; the new
 reader reads members and line supports from their own table blocks only (33 s in all).

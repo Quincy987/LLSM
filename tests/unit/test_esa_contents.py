@@ -377,3 +377,65 @@ def test_supports_answer_has_units(tmp_path):
 def test_unknown_part_is_refused(tmp_path):
     answer = overview.model_contents(model(tmp_path), "everything")
     assert answer["ok"] is False and "parts" in answer
+
+
+# --- review fixes ---------------------------------------------------------------------------------
+
+def test_the_object_marker_inside_the_table_head_is_skipped(tmp_path):
+    """The six marker bytes can occur before the first real object: the walk starts at a real one."""
+    progid = ec.CASES
+    header = utf16(f"^$C3 {{{CLASS[progid]}}} {progid}")
+    block = header + b"\x00\x80\x01\x00\x00\x00" + bytes(12) + obj(0) + obj(1, "BG1", case_body()) + bytes(16)
+    assert [o.name for o in ec.objects(block)] == ["BG1"]
+
+
+def test_cases_that_match_nothing_are_refused_not_answered_empty(tmp_path):
+    overview.forget()
+    path = model(tmp_path)
+    for part in ("combinations", "loads"):
+        answer = overview.model_contents(path, part, cases="BG99..BG100")
+        assert answer["ok"] is False and answer["unknown_cases"] == ["BG99..BG100"]
+        assert "BG1" in answer["cases_in_model"]
+
+
+def test_the_count_of_scias_own_combinations_left_out_follows_the_filters(tmp_path):
+    overview.forget()
+    combos = [
+        (40, "UGT1", combination_body(0, [(1, 1.3)])),
+        (41, "BGT1", combination_body(1, [(1, 1.0)])),
+        (42, "UGT1.1", combination_body(0, [(1, 1.3)], parent=40)),
+        (43, "BGT1.1", combination_body(1, [(1, 1.0)], parent=41)),
+    ]
+    path = model(tmp_path, combos=combos, classes=[(1, "K", class_body([40]))])
+    assert overview.model_contents(path, "combinations", kind="BGT")["made_by_scia_left_out"] == 1
+    assert overview.model_contents(path, "combinations")["made_by_scia_left_out"] == 2
+    assert "made_by_scia_left_out" not in overview.model_contents(path, "combinations", include_generated=True)
+
+
+def test_factors_keep_six_significant_digits(tmp_path):
+    overview.forget()
+    path = model(tmp_path, combos=[(40, "C", combination_body(0, [(1, 1.23456)]))], classes=[(1, "K", class_body([40]))])
+    assert overview.model_contents(path, "combinations")["rows"][0]["factors"] == {"BG1": 1.23456}
+
+
+def test_two_questions_at_once_read_the_file_once(tmp_path, monkeypatch):
+    import threading
+    import time
+
+    overview.forget()
+    path = model(tmp_path)
+    calls = []
+    real = ec.read_contents
+
+    def slow(p):
+        calls.append(p)
+        time.sleep(0.2)
+        return real(p)
+
+    monkeypatch.setattr(ec, "read_contents", slow)
+    threads = [threading.Thread(target=overview.read, args=(path,)) for _ in range(3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(calls) == 1

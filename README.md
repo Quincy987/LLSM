@@ -171,7 +171,7 @@ Ask what a saved model holds: its combinations and the factor of each load case 
 .venv\Scripts\llsm contents brug.esa --part loads --cases BG13
 ```
 
-Combinations SCIA makes itself (copies named `<name>.1`, the expansion of EN code combinations) are left out unless `--include-generated`. What is not read is said: point moments and the loads SCIA generates by name only, a position along an edge given absolute or from its end as "not read". Saved by SCIA 19.1 or 24.0; another version gives names and counts. A model of several hundred MB takes about half a minute. Details: `docs/verify/model-contents.md`.
+Combinations SCIA makes itself (copies named `<name>.1`, the expansion of EN code combinations) are left out unless `--include-generated`. What is not read is said: point moments by name only, the loads SCIA generates as a count, a position along an edge given absolute or from its end as "not read". Saved by SCIA 19.1 or 24.0; another version gives names and counts. A model of several hundred MB takes about half a minute. Details: `docs/verify/model-contents.md`.
 
 ---
 

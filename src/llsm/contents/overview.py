@@ -26,23 +26,35 @@ _SLS = ("serviceability", "sls", "bgt", "bruikbaarheid")
 
 _CACHE: OrderedDict[tuple, ec.ModelContents] = OrderedDict()
 _CACHE_LOCK = threading.Lock()
+_READING: dict[tuple, threading.Lock] = {}  # one lock per file being read
 _CACHE_SIZE = 2
+
+ACTIONS = {0: "permanent", 1: "variable"}
+RELATIONS = {0: "standard", 1: "exclusive", 2: "together"}
 
 
 def read(path: Path) -> ec.ModelContents:
     """The model's contents, remembered for the same file (path, size, time): a follow-up question on a
-    770 MB model then costs nothing instead of half a minute."""
+    770 MB model then costs nothing instead of half a minute. Two questions at once about one file (a chat
+    may ask in parallel) read it once: the second waits for the first."""
     stat = Path(path).stat()
     key = (str(Path(path).resolve()).lower(), stat.st_size, stat.st_mtime_ns)
     with _CACHE_LOCK:
-        if key in _CACHE:
-            _CACHE.move_to_end(key)
-            return _CACHE[key]
-    contents = ec.read_contents(Path(path))
-    with _CACHE_LOCK:
-        _CACHE[key] = contents
-        while len(_CACHE) > _CACHE_SIZE:
-            _CACHE.popitem(last=False)
+        file_lock = _READING.setdefault(key, threading.Lock())
+    with file_lock:
+        with _CACHE_LOCK:
+            if key in _CACHE:
+                _CACHE.move_to_end(key)
+                return _CACHE[key]
+        try:
+            contents = ec.read_contents(Path(path))
+            with _CACHE_LOCK:
+                _CACHE[key] = contents
+                while len(_CACHE) > _CACHE_SIZE:
+                    _CACHE.popitem(last=False)
+        finally:  # after caching, so a later caller finds the result instead of a fresh lock
+            with _CACHE_LOCK:
+                _READING.pop(key, None)
     return contents
 
 
@@ -58,7 +70,7 @@ def _natural(text: str) -> list:
     return [int(part) if part.isdigit() else part.lower() for part in re.split(r"(\d+)", text)]
 
 
-def _round(value: float | None, digits: int = 4) -> float | None:
+def _round(value: float | None, digits: int = 5) -> float | None:
     if value is None:
         return None
     rounded = float(f"{value:.{digits}g}")
@@ -158,6 +170,24 @@ def _table_notes(contents: ec.ModelContents, progids: tuple[str, ...]) -> dict:
     return {k: v for k, v in (("not_read", not_read), ("names_only", names_only)) if v}
 
 
+def _groups(contents: ec.ModelContents) -> list[dict]:
+    return [{"name": n, "relation": RELATIONS.get(rel, rel), "load": ACTIONS.get(load, load)}
+            for n, rel, load in contents.groups]
+
+
+def _line_value(distribution: str, values: tuple[float, float]):
+    """kN/m: one number for a uniform load, start and end for a trapezoidal one."""
+    if distribution == "trapezoidal":
+        return [_round(v / 1e3) for v in values]
+    return _round(values[0] / 1e3)
+
+
+def _no_case_matches(out: dict, cases, unknown: list[str], names: list[str]) -> dict:
+    out.update(ok=False, problem=f"no load case matches {cases!r}", unknown_cases=unknown,
+               cases_in_model=sorted(names, key=_natural))
+    return out
+
+
 def _base(path: Path, contents: ec.ModelContents) -> dict:
     return {"ok": True, "model": str(path), "saved_by": contents.saved_by,
             "source": "read from the saved file; SCIA not needed, nothing written"}
@@ -179,8 +209,7 @@ def overview(path: Path, contents: ec.ModelContents) -> dict:
         "combinations": by_kind,
         "result_classes": [{"name": r.name, "combinations": len(r.members) if r.members is not None else None}
                            for r in contents.result_classes],
-        "load_groups": [{"name": n, "relation": {0: "standard", 1: "exclusive", 2: "together"}.get(rel, rel),
-                         "load": {0: "permanent", 1: "variable"}.get(load, load)} for n, rel, load in contents.groups],
+        "load_groups": _groups(contents),
     })
     if made:
         kinds = {c.name: c.kind for c in contents.combinations}
@@ -206,12 +235,13 @@ def combinations(path: Path, contents: ec.ModelContents, name: str | None = None
     out.update(_table_notes(contents, (ec.COMBINATIONS, ec.CASES)))
     case_names = list(contents.cases.values())
     chosen, unknown = select_cases(cases, case_names)
+    if cases is not None and not chosen:
+        return _no_case_matches(out, cases, unknown, case_names)
     if unknown:
         out["unknown_cases"] = unknown
-        out["cases_in_model"] = sorted(case_names, key=_natural)
     exact = _is_a_name(name, (c.name for c in contents.combinations))
-    matches = [c for c in contents.combinations
-               if (include_generated or c.parent is None) and _name_match(name, c.name, exact) and _kind_match(kind, c)]
+    selected = [c for c in contents.combinations if _name_match(name, c.name, exact) and _kind_match(kind, c)]
+    matches = [c for c in selected if include_generated or c.parent is None]
     if not matches:
         out["ok"] = False
         out["problem"] = "no combination matches" + (f" name '{name}'" if name else "") + (f" kind '{kind}'" if kind else "")
@@ -223,7 +253,7 @@ def combinations(path: Path, contents: ec.ModelContents, name: str | None = None
             rows.append({"combination": c.name, "kind": c.kind_name, "factors": None,
                          "note": "known by name only: its contents are not in the measured layout"})
             continue
-        factors = {e.case: _round(e.factor) for e in c.entries if cases is None or e.case in chosen}
+        factors = {e.case: _round(e.factor, 6) for e in c.entries if cases is None or e.case in chosen}
         size = max(1, len(factors))
         if cells + size > MAX_CELLS:
             left_out.append(c.name)
@@ -243,9 +273,10 @@ def combinations(path: Path, contents: ec.ModelContents, name: str | None = None
     if left_out:
         out["left_out"] = {"count": len(left_out), "names": left_out[:20],
                            "why": f"more than {MAX_CELLS} factors in one answer: ask with name, kind or cases"}
-    generated = [c.name for c in contents.combinations if c.parent is not None and _name_match(name, c.name)]
-    if generated and not include_generated:
-        out["made_by_scia_left_out"] = len(generated)
+    if not include_generated:  # the same name and kind filters, so the count is of what was really left out
+        generated = sum(1 for c in selected if c.parent is not None)
+        if generated:
+            out["made_by_scia_left_out"] = generated
     return out
 
 
@@ -304,6 +335,9 @@ def supports(path: Path, contents: ec.ModelContents, name: str | None = None) ->
             "positions": [[_round(s.x1, 3), _round(s.x2, 3)] for s in sorted(positioned, key=lambda s: s.x1)]
             if len(positioned) == len(items) else f"read for {len(positioned)} of {len(items)}",
         })
+    read = contents.table(ec.LINE_SUPPORTS)
+    if read is not None and read.status == "read" and read.reason:
+        out["line_supports_note"] = read.reason
     if lines:
         out["line_supports_per_member"] = lines[:MAX_ROWS]
         if len(lines) > MAX_ROWS:
@@ -334,8 +368,7 @@ def _load_rows(contents: ec.ModelContents, chosen: set[str]) -> list[dict]:
         if e.case in chosen:
             row = {"case": e.case, "load": e.name, "kind": "line load on " + ("internal edge" if e.internal_edge else "plate edge"),
                    ("internal_edge" if e.internal_edge else "plate"): e.plate, "direction": e.direction,
-                   "value_kN_m": [_round(v / 1e3) for v in e.values] if e.distribution == "trapezoidal"
-                   else _round(e.values[0] / 1e3)}
+                   "value_kN_m": _line_value(e.distribution, e.values)}
             if not e.internal_edge:
                 row["edge"] = e.edge
             if e.extent != (0.0, 1.0):
@@ -344,8 +377,7 @@ def _load_rows(contents: ec.ModelContents, chosen: set[str]) -> list[dict]:
     for line in contents.free_line_loads:
         if line.case in chosen:
             rows.append({"case": line.case, "load": line.name, "kind": "free line load", "direction": line.direction,
-                         "value_kN_m": [_round(v / 1e3) for v in line.values] if line.distribution == "trapezoidal"
-                         else _round(line.values[0] / 1e3)})
+                         "value_kN_m": _line_value(line.distribution, line.values)})
     order = {n: i for i, n in enumerate(sorted(chosen, key=_natural))}
     return sorted(rows, key=lambda r: (order[r["case"]], r["kind"], _natural(r["load"])))
 
@@ -358,14 +390,15 @@ def loads(path: Path, contents: ec.ModelContents, cases: str | list[str] | None 
                                        ec.BEAM_POINT_FORCES)))
     names = list(contents.cases.values())
     chosen, unknown = select_cases(cases, names)
+    if cases is not None and not chosen:
+        return _no_case_matches(out, cases, unknown, names)
     if unknown:
         out["unknown_cases"] = unknown
-        out["cases_in_model"] = sorted(names, key=_natural)
     if cases is None:
         summary: dict[str, dict[str, int]] = {n: {} for n in sorted(names, key=_natural)}
         for row in _load_rows(contents, set(names)):
             summary[row["case"]][row["kind"]] = summary[row["case"]].get(row["kind"], 0) + 1
-        out["per_case"] = [{"case": n, "action": {0: "permanent", 1: "variable"}.get(contents.case_actions.get(n)),
+        out["per_case"] = [{"case": n, "action": ACTIONS.get(contents.case_actions.get(n)),
                             "loads": kinds or "none of the kinds read (self weight is a setting of the case, not a load)"} for n, kinds in summary.items()]
         out["ask_next"] = "cases='<name>' (or a range 'A..B', or 'BG06-*') for every load with its value"
     else:
@@ -384,10 +417,9 @@ def loads(path: Path, contents: ec.ModelContents, cases: str | list[str] | None 
 def load_cases(path: Path, contents: ec.ModelContents) -> dict:
     out = _base(path, contents)
     out.update(_table_notes(contents, (ec.CASES, ec.GROUPS)))
-    out["rows"] = [{"case": n, "action": {0: "permanent", 1: "variable"}.get(contents.case_actions.get(n))}
+    out["rows"] = [{"case": n, "action": ACTIONS.get(contents.case_actions.get(n))}
                    for n in sorted(contents.cases.values(), key=_natural)]
-    out["load_groups"] = [{"name": n, "relation": {0: "standard", 1: "exclusive", 2: "together"}.get(rel, rel),
-                           "load": {0: "permanent", 1: "variable"}.get(load, load)} for n, rel, load in contents.groups]
+    out["load_groups"] = _groups(contents)
     return out
 
 

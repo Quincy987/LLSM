@@ -50,6 +50,7 @@ from . import bedding as bedding_tools
 from . import moving_load as moving_load_tools
 from . import report as report_tools
 from .answer_rules import ANSWER_RULES
+from .llm.tools import TOOL_DEFS as _TOOL_DEFS
 from .mcp_guard import GuardMiddleware
 from .scia import esa_xml
 from .scia.autoclick import SciaDialogPending
@@ -136,8 +137,6 @@ def _async_tool(mcp: FastMCP, fn: Callable, executor: ThreadPoolExecutor | None 
     mcp.tool()(_wrapped)
     return _wrapped
 
-
-from .llm.tools import TOOL_DEFS as _TOOL_DEFS  # noqa: E402
 
 _MODEL_CONTENTS_DOC = next(t["description"] for t in _TOOL_DEFS if t["name"] == "model_contents")
 
