@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import objects_fixture as F  # noqa: E402
-from objects_fixture_each import PROGIDS, landed, write  # noqa: E402,F401 (write uses argv[1] as source)
+from objects_fixture_each import write  # noqa: E402 (write uses argv[1] as the source model)
 
 R, FR, FX = 1, 0, 2
 ps = F.obj(9111, "LLSM-PS3", ['<p0 v="LLSM-PS3"/>', F.ref(F.NODE, 3, "P3", 1), '<p2 v="3"/>', '<p3 v="0"/>',

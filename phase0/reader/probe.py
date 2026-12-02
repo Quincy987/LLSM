@@ -8,7 +8,7 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
-from llsm.scia.esa_file import CASE_GUID, names_in  # noqa: E402
+from llsm.scia.esa_file import CASE_GUID, names_in  # noqa: E402,F401 (CASE_GUID re-exported for the probes)
 
 WORK = Path(__file__).resolve().parent / "work"
 TOP = b"\x01\x00\x00\x00"

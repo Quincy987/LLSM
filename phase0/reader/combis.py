@@ -6,7 +6,7 @@ import struct
 import sys
 
 sys.path.insert(0, __file__.rsplit("\\", 1)[0].rsplit("/", 1)[0])
-from probe import CASE_GUID, f64, first, load, records, u32  # noqa: E402
+from probe import f64, first, load, records, u32  # noqa: E402
 
 
 def id_list(chunk, n):

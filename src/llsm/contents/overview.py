@@ -247,8 +247,13 @@ def combinations(path: Path, contents: ec.ModelContents, name: str | None = None
     matches = [c for c in selected if include_generated or c.parent is None]
     if not matches:
         out["ok"] = False
-        out["problem"] = "no combination matches" + (f" name '{name}'" if name else "") + (f" kind '{kind}'" if kind else "")
-        out["combinations_in_model"] = [c.name for c in contents.combinations if c.parent is None]
+        asked = (f" name '{name}'" if name else "") + (f" kind '{kind}'" if kind else "")
+        if selected:  # only SCIA's own copies or expansions match
+            out["problem"] = (f"only combinations SCIA made itself match{asked}: "
+                              f"{', '.join(c.name for c in selected[:10])}; ask again with include_generated")
+        else:
+            out["problem"] = "no combination matches" + asked
+            out["combinations_in_model"] = [c.name for c in contents.combinations if c.parent is None]
         return out
     rows, cells, left_out = [], 0, []
     for c in matches:

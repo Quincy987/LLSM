@@ -417,6 +417,8 @@ def test_the_count_of_scias_own_combinations_left_out_follows_the_filters(tmp_pa
     assert overview.model_contents(path, "combinations", kind="BGT")["made_by_scia_left_out"] == 1
     assert overview.model_contents(path, "combinations")["made_by_scia_left_out"] == 2
     assert "made_by_scia_left_out" not in overview.model_contents(path, "combinations", include_generated=True)
+    only_copy = overview.model_contents(path, "combinations", name="UGT1.1")
+    assert only_copy["ok"] is False and "include_generated" in only_copy["problem"]
 
 
 def test_factors_keep_six_significant_digits(tmp_path):

@@ -165,7 +165,7 @@ INSTRUCTIONS_BASE = (
     "then report_status until it is done.\n\n"
     "Questions about what is in a saved model (combinations and their factors, result classes, supports, "
     "hinges, the loads of a case): model_contents with the file name; narrow it with part, name, kind and "
-    "cases instead of asking for everything. Say what it lists under not_read and names_only.\n\n"
+    "cases instead of asking for everything. Say what it lists under not_read, names_only, left_out and filters_ignored.\n\n"
     "Calculating a model built in the chat: push_model gives calc_estimate_s. Before run_analysis tell the "
     "engineer in their language that you calculate it and roughly how long it takes (e.g. 'ik reken het door, dat duurt ongeveer 40 s'). run_analysis may answer needs_confirmation (a long calculation): ask the engineer "
     "once, then call run_analysis(confirm=true). status running: call run_analysis again. With the results, say "
