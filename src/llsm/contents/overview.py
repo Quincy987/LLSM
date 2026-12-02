@@ -183,9 +183,13 @@ def overview(path: Path, contents: ec.ModelContents) -> dict:
                          "load": {0: "permanent", 1: "variable"}.get(load, load)} for n, rel, load in contents.groups],
     })
     if made:
+        kinds = {c.name: c.kind for c in contents.combinations}
+        expanded = sum(1 for c in made if (kinds.get(c.parent) or 0) >= 4)  # from an EN code combination
+        parts = [f"{len(made) - expanded} copies named '<name>.1'" if len(made) > expanded else "",
+                 f"{expanded} from expanding EN code combinations" if expanded else ""]
         out["combinations_made_by_scia"] = (
-            f"{len(made)} more combinations SCIA made itself from the ones above (copies named '<name>.1' and the "
-            "expansion of EN code combinations); left out here, ask with include_generated")
+            f"{len(made)} more combinations SCIA made itself from the ones above ({' and '.join(p for p in parts if p)}); "
+            "left out here, ask with include_generated")
     notes = _table_notes(contents, tuple(ec.LABELS))
     out.update(notes)
     out["warnings"] = contents.warnings
