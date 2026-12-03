@@ -55,6 +55,9 @@ def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] == "moving-load":
         from llsm.moving_load.cli import main as moving_load_main
         return moving_load_main(sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] == "contents":
+        from llsm.contents.cli import main as contents_main
+        return contents_main(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == "start-model":
         return start_model_main(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == "diagnose":

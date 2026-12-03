@@ -163,8 +163,12 @@ The text above stays as written; this section records what changed. All wishes, 
 Proposed order:
 1. Read combination contents (type, case, factor) from a saved model; then edit factors in them
    ([12](12-plan-combinations.md) §8), and only after that propose new ones (12 §1).
+   **Reading: done 2026-12-02** (`model_contents`, `docs/verify/model-contents.md`). Next: the edit.
 2. Read point supports, hinges, line loads on beams and loads on plates, each checked against
    SCIA's own object log, as was done for the loads (`docs/verify/phase3-moving-load.md`).
+   **Done 2026-12-02** for point supports, hinges, line hinges, line supports along members, loads on
+   plates, on plate edges and internal edges, free line loads; point moments by name only; line loads
+   on beams not in any model yet.
 3. Geometry spike on a copy: can the XML update change node coordinates, add members and add hinges
    in an existing model, and do the supports and loads follow? Checked by reading back with 1–2.
 4. Copy piles (with beddings, supports, hinge), on top of the bedding tool.

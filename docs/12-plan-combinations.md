@@ -166,6 +166,14 @@ already chose, everywhere at once, which is where hand work forgets one.
   combinations (SCIA applies ψ itself from the load groups) or linear ones with explicit factors?
   What a per-case coefficient means inside a code combination (on top of ψ or not) is unchecked;
   find out on his copy before writing one. The preview must say which kind each combination is.
+  **Answered for bridge N01 (2026-12-02):** 33 of his 34 combinations are SCIA *Envelope* combinations
+  (ultimate and serviceability) with an explicit factor per case, e.g. BGT-freq gr2: 0.8 on BG06-1 ..
+  BG06-18; one is Linear - ultimate. No EN code combination. The kademuren app writes Envelope types as
+  well; Houtmankade also has EN-Accidental 1 combinations, which SCIA stores expanded as `<name>.1 .. .n`.
+  Reading the contents is built (`model_contents`, `docs/verify/model-contents.md`): the edit mode
+  needs only the writer now. What a factor means inside an Envelope combination (each case on its own
+  with that factor, or added) is SCIA's envelope rule, not a question for the edit: the edit changes
+  the number the engineer typed.
 - **Sophie's objection does not apply**: she objected to generating all combinations; this mode
   generates none. The opt-in and propose-first rules of §0 still hold.
 - No factor data file needed: the engineer gives the new value, LLSM shows where it lands.

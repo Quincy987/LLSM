@@ -160,6 +160,23 @@ engineers treat peaks is still unanswered.
   route. For chat-built models: calculation from the chat (`docs/verify/calc-run.md`).
   Register: `docs/14-wishes.md`.
 
+**Geert's method (mail 2026-12-02), for plates as well.** The quick way, which he used on bridge N01 to
+size the reinforcement, puts the maxima of all six quantities (mxD, myD, nxD, nyD and the basic vx, vy) into
+one IDEA section. That does two things wrong: it mixes basic and design quantities (IDEA derives design
+quantities from basic ones with the same equations as SCIA, so it does that work twice), and it combines
+forces that never occur together. Even so it is many hours, because each of the six needs its own search
+for governing sections. What he wants, as the plaatbruggen toetsmodel already does: per design quantity
+(mxD+/-, myD+/-) and for the shear, find where it peaks, look up the **combination key** there, and expand
+that key as a linear combination to give **all basic quantities** (mx, my, mxy, nx, ny, nxy, vx, vy) at that
+spot, so IDEA's whole table can be filled; then the governing key of SLS characteristic and SLS frequent at
+the same spot. His simple start: the engineer gives the x, y, z of a peak (say mxD- in ULS) and LLSM returns
+the basic quantities there for that linear combination key.
+- **Reuse:** the toetsmodel's code that does this (its `scia_integration_strips_to_idea.py` and the
+  combination-key lookup next to it) before writing anything new.
+- **Needs the combination contents** to expand a key into case x factor: read since 2026-12-02 for
+  Envelope, Linear and EN combinations and the copies SCIA makes (`docs/verify/model-contents.md`). The
+  results at a point per load case are still to come (report route or XML export).
+
 ## Prior attempts
 - Beam results via OpenAPI (`get_beam_inner_forces`): v0.3.4 fixed a TypeError, the `ResultKey`
   mapping miss on v24 is still open (docs/08 Phase A). Only works for models LLSM built live.

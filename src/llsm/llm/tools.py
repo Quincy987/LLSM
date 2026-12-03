@@ -221,4 +221,22 @@ TOOL_DEFS.extend([
         },
     },
 ])
+
+# Saved models: read-only questions about a model the engineer made (docs/verify/model-contents.md).
+TOOL_DEFS.append({
+    "name": "model_contents",
+    "description": "What is in a SAVED SCIA model (.esa) the engineer made, read from the file: SCIA not needed, nothing written. Use it for questions like 'welke combinaties zitten er in brug.esa', 'met welke factor zit BG06-3 in de BGT-freq combinaties', 'welke opleggingen/scharnieren', 'wat staat er in BG13'. part: overview (default: counts, combination names per kind, result classes, groups), combinations (factor per load case; filters name = part of the name or a glob, kind = ULS/UGT, SLS/BGT, linear, envelope or a SCIA type name, cases = names, globs like 'BG06-*' or a range 'BG06-1..BG06-18' / 'BG06-1 t/m BG06-18'), result_classes, supports (point supports, hinges, line hinges, line supports per member; name filters), loads (per case counts; with cases: every load and its value), cases. Combinations SCIA made itself ('<name>.1' copies, expanded EN combinations) are left out unless include_generated. Answer only from what it returns: say what it lists under not_read, names_only, warnings, left_out and filters_ignored. A model of several hundred MB takes up to a minute the first time; follow-up questions on the same file are instant.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "model_path": {"type": "string", "description": "The model's file name (e.g. brugdek.esa) or full path."},
+            "part": {"type": "string", "enum": ["overview", "combinations", "result_classes", "supports", "loads", "cases"]},
+            "name": {"type": "string", "description": "Part of a name, or a glob, of the combinations, classes or supports to show."},
+            "kind": {"type": "string", "description": "Combination kind: ULS/UGT, SLS/BGT, linear, envelope, or a SCIA type name."},
+            "cases": {"type": "string", "description": "Load cases: names, globs or a range 'A..B' / 'A t/m B', comma-separated."},
+            "include_generated": {"type": "boolean", "description": "Also the combinations SCIA made itself."},
+        },
+        "required": ["model_path"],
+    },
+})
 TOOL_NAMES = [t["name"] for t in TOOL_DEFS]
