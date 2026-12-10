@@ -277,6 +277,12 @@ class ToolClient:
     async def _await_future(fut):
         return await fut
 
+    def _drop_if(self, hold) -> None:
+        """Close the connection `hold` belongs to, unless another thread already opened a newer one."""
+        with self._lock:
+            if self._hold is hold:
+                self._drop()
+
     def _drop(self) -> None:
         """Close the current connection, if any (keeps the loop for the next one)."""
         stop, hold = self._stop, self._hold
@@ -315,13 +321,16 @@ class ToolClient:
         goes away while it runs is not sent again: it ends at once with a plain "not reachable".
         """
         try:
-            session = self._connect()
+            with self._lock:  # session, loop and connection of one moment: close() may run meanwhile
+                session = self._connect()
+                loop, hold = self._loop, self._hold
+            fut = asyncio.run_coroutine_threadsafe(
+                session.call_tool(name, args or {}, read_timeout_seconds=timedelta(seconds=CALL_TIMEOUT_S)),
+                loop)
         except ToolServerUnavailable as exc:
             return {"ok": False, "error": UNREACHABLE.format(detail=exc)}
-        hold = self._hold
-        fut = asyncio.run_coroutine_threadsafe(
-            session.call_tool(name, args or {}, read_timeout_seconds=timedelta(seconds=CALL_TIMEOUT_S)),
-            self._loop)
+        except Exception as exc:  # the client was closed between the two steps
+            return {"ok": False, "error": UNREACHABLE.format(detail=f"{type(exc).__name__}: {exc}")}
         with self._pending_lock:
             self._pending.add(fut)
         try:
@@ -339,8 +348,7 @@ class ToolClient:
                     lost = not self._alive()
                 if lost:
                     fut.cancel()
-                    with self._lock:
-                        self._drop()
+                    self._drop_if(hold)
                     return {"ok": False, "error": UNREACHABLE.format(detail=f"the connection was lost during {name}")}
                 if now >= deadline:
                     fut.cancel()
@@ -352,8 +360,7 @@ class ToolClient:
             from mcp.shared.exceptions import McpError
             if isinstance(exc, McpError):  # the server answered with an error (e.g. its own time-out)
                 return {"ok": False, "error": str(exc)}
-            with self._lock:
-                self._drop()
+            self._drop_if(hold)
             return {"ok": False, "error": UNREACHABLE.format(detail=f"{type(exc).__name__}: {exc}")}
         finally:
             with self._pending_lock:
@@ -362,9 +369,11 @@ class ToolClient:
     def snapshot(self) -> dict:
         """The loaded model in the sidebar's shape; the empty shape when it cannot be read."""
         try:
-            session = self._connect()
             from pydantic import AnyUrl
-            fut = asyncio.run_coroutine_threadsafe(session.read_resource(AnyUrl(SNAPSHOT_URI)), self._loop)
+            with self._lock:
+                session = self._connect()
+                loop = self._loop
+            fut = asyncio.run_coroutine_threadsafe(session.read_resource(AnyUrl(SNAPSHOT_URI)), loop)
             result = fut.result(SNAPSHOT_TIMEOUT_S)
             data = json.loads(result.contents[0].text)
         except Exception:

@@ -240,3 +240,9 @@ def test_a_question_turn_stops_at_its_first_call_and_runs_nothing(monkeypatch):
     verdict = trial.choice_verdict("verkeer", tools.calls)
     assert verdict["recorded"] == 1 and verdict["executed"] == 0 and verdict["choice_ok"] is True
     assert len(asked) == 1 and hits == []
+
+
+def test_a_rebuild_in_the_follow_up_is_no_edit():
+    assert trial._edited([{"tool": "update_node"}, {"tool": "run_analysis"}]) is True
+    assert trial._edited([{"tool": "set_line_load_magnitude"}, {"tool": "add_node"}]) is False
+    assert trial._edited([{"tool": "new_model"}]) is False

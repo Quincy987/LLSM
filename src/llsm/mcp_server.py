@@ -53,7 +53,7 @@ from mcp.server.fastmcp import FastMCP
 
 from . import report as report_tools
 from . import server_tools
-from .instructions import BASE as INSTRUCTIONS_BASE, server_instructions
+from .instructions import server_instructions
 from .llm.tool_client import SNAPSHOT_URI, empty_snapshot
 from .mcp_guard import GuardMiddleware
 from .scia import esa_xml
@@ -71,10 +71,6 @@ from .scia.tools import LlsmContext
 # tool calls serialise around the shared LlsmContext (claude rarely fires
 # parallel MCP calls but we don't rely on that).
 _TOOL_EXEC = ThreadPoolExecutor(max_workers=1, thread_name_prefix="llsm-tool")
-
-INSTRUCTIONS_PERSISTENT = server_instructions("persistent")
-INSTRUCTIONS_STDIO = server_instructions("stdio")
-
 
 def _state_block(result: dict, ctx: LlsmContext) -> dict:
     """What the model is working on, attached to every tool result."""

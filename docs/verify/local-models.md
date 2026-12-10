@@ -13,7 +13,7 @@ and day, before and after:
 ```
 Qwen3.5-35B-A3B Q3_K_S, thinking off     built   passed   follow-up edited   largest request
 before (19 tools, short prompt)          5 / 9   2 / 9          -              8,798 tokens
-after (32 tools, server instructions)    8 / 9   8 / 9        9 / 9           15,297 tokens
+after (32 tools, server instructions)    8 / 9   8 / 9        8 / 9           15,297 tokens
 ```
 
 The before-run looped on the calculation's "nothing is calculated" answer (7 of 9 hit the 40-call limit);
@@ -23,7 +23,7 @@ on 2026-11-25 the same route passed 8 of 9, before the calculation's answer chan
 one follow-up reached 15,297. Give the server **32k context** (Ollama: the app's slider,
 `OLLAMA_CONTEXT_LENGTH`, or `num_ctx`); 16k was nearly full in the trial. On this machine 32k still fit
 on the 16 GB card with six layers on the CPU; llama-server used about 2.4 GB of RAM at start and up to
-3.8 GB with its context checkpoints.
+4.2 GB with its context checkpoints (`--ctx-checkpoints 4` keeps that lower; not measured).
 
 **Real SCIA from a local chat (the panel, the local route):** a beam built, pushed and calculated (150 s
 with SCIA's start), then "maak de overspanning 8 m en reken opnieuw" moved one node and calculated

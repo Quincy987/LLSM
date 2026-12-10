@@ -16,8 +16,8 @@ What is measured:
   and size, section size, support type). `built` / `answered` / `passed` mean
   what they meant in earlier versions of this trial, so old results compare.
 - A follow-up request in the same chat ("maak de overspanning 8 m"): is the
-  model right afterwards (`followup_ok`) and was it edited, not built again
-  (`edited`)?
+  model right afterwards (`followup_ok`), and was it edited: changed with the
+  edit tools only, no `new_model` and no `add_*` (`edited`)?
 - Three questions about a saved model (brugdek.esa): is the FIRST tool the
   model calls the right one? The chat stops there: nothing is executed.
 - The reply text: only Latin script (`clean_text`, Greek letters allowed) and
@@ -298,6 +298,11 @@ def _model_errors(events: list[dict]) -> int:
     )
 
 
+def _edited(events: list[dict]) -> bool:
+    """The follow-up changed the model it had: no new model, nothing added (a rebuild with add_* is no edit)."""
+    return not any(e["tool"] == "new_model" or e["tool"].startswith("add_") for e in events)
+
+
 def _recorder(events: list[dict]):
     def on_event(phase, name, payload):
         if phase == "start":
@@ -390,7 +395,7 @@ def main(argv: list[str] | None = None) -> int:
                     verdict2 = judge(checks2, reply2, error2)
                     row.update(
                         followup_ok=verdict2["passed"],
-                        edited=not any(e["tool"] == "new_model" for e in later),
+                        edited=_edited(later),
                         followup=dict(seconds=round(seconds2, 1), error=error2, checks=checks2, **verdict2,
                                       **reply_text(reply2), reply=reply2, events=later, snapshot=snapshot2),
                     )

@@ -12,7 +12,6 @@ from typing import Any
 
 from google import genai
 
-from ..instructions import chat_system_prompt
 from .base import CancelledError
 from .credentials import get_credential
 from .tool_client import empty_snapshot
@@ -90,10 +89,10 @@ class GeminiBackend:
             self._messages.append({"role": "user", "parts": [{"text": user_message}]})
             if not self.tools_enabled:
                 return self._chat_no_tools()
-            specs, note = tools_for_turn(self.tool_client)
-            if not specs:
-                return f"{note}\n\n{self._chat_no_tools()}"
-            return self._chat_with_tools(specs)
+            turn = tools_for_turn(self.tool_client)
+            if not turn.specs:
+                return f"{turn.note}\n\n{self._chat_no_tools()}"
+            return self._chat_with_tools(turn)
         finally:
             self._busy = False
 
@@ -125,9 +124,8 @@ class GeminiBackend:
         self._messages.append({"role": "model", "parts": [{"text": full}]})
         return full
 
-    def _chat_with_tools(self, specs) -> str:
-        system = chat_system_prompt(self.tool_client.instructions)
-        tools = to_gemini_tools(specs)
+    def _chat_with_tools(self, turn) -> str:
+        system, tools = turn.system, to_gemini_tools(turn.specs)
         tool_calls_done = 0
         for _ in range(MAX_TOOL_ITERATIONS):
             if self._cancelled.is_set():

@@ -17,7 +17,6 @@ from typing import Any
 
 from anthropic import Anthropic
 
-from ..instructions import chat_system_prompt
 from .base import CancelledError
 from .tool_client import empty_snapshot
 from .tool_loop import MAX_TOOL_ITERATIONS, invoke_tool, to_anthropic_tools, tools_for_turn
@@ -88,11 +87,10 @@ class AnthropicBackend:
 
     def _chat(self, user_message: str) -> str:
         self._messages.append({"role": "user", "content": user_message})
-        specs, note = tools_for_turn(self.tool_client)
-        if not specs:
-            return f"{note}\n\n{self._chat_no_tools()}"
-        system = chat_system_prompt(self.tool_client.instructions)
-        tools = to_anthropic_tools(specs)
+        turn = tools_for_turn(self.tool_client)
+        if not turn.specs:
+            return f"{turn.note}\n\n{self._chat_no_tools()}"
+        system, tools = turn.system, to_anthropic_tools(turn.specs)
         for iteration in range(MAX_TOOL_ITERATIONS):
             if self._cancelled.is_set():
                 raise CancelledError()

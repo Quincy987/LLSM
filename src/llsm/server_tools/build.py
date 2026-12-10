@@ -13,7 +13,7 @@ AXES = ["X", "Y", "Z"]
 CASE_KINDS = ["Standard", "SelfWeight"]
 
 
-def _one_of(values, description: str | None = None) -> Field:
+def _one_of(values, description: str | None = None):
     """The allowed values shown in the schema; the tool itself still answers a wrong one with its own message."""
     return Field(description=description, json_schema_extra={"enum": list(values)})
 

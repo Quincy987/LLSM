@@ -10,9 +10,9 @@ Date: 2026-12-10. Branch `claude-bot/t-729` (on main 6205c69, v0.3.22). Machine:
 backends (Anthropic API, OpenAI, Gemini, local models) no longer have a tool list or a prompt of their own:
 they are clients of the server Claude Code uses (`llm/tool_client.py`), and send its 32 tools and its
 instructions. On the same model, server and day, the local route went from 2 of 9 to 8 of 9 runs passed
-(5 to 8 of 9 built correctly; with thinking on 0 to 6 of 9), every follow-up request ("maak de overspanning
-8 m") left a correct model without starting a new one, and the trial touched no saved model and started no
-SCIA. The trial hosts the server in-process with the panel's own (persistent) tools and instructions, not
+(5 to 8 of 9 built correctly; with thinking on 0 to 6 of 9), the follow-up request ("maak de overspanning
+8 m") left a correct model in 9 of 9 and was a real edit (edit tools only) in 8 of 9, and the trial touched
+no saved model and started no SCIA. The trial hosts the server in-process with the panel's own (persistent) tools and instructions, not
 the one-shot ones, so it measures what a local chat in the panel gets. The price: the first
 request of a chat grew from 3,029 to 8,018 tokens, the largest one in the trial to 15,297, so a local
 server needs a context of 32k (16k was nearly full after one request and one follow-up).
@@ -31,7 +31,8 @@ the result tools, so those numbers were made up (Claude Code called them every t
 - `src/llsm/instructions.py` holds the instructions: the server's (persistent, stdio, one-shot), Claude
   Code's appended prompt, and `chat_system_prompt` for the chat-window backends (role line + the server's
   text + the same session text Claude Code gets). One new sentence for every route: check the state block
-  before an edit; an empty model or another chat's model is rebuilt, not edited.
+  before an edit; an empty model or another chat's model is to be rebuilt, not edited (an instruction:
+  the model may not follow it).
 - `mcp_server.build_server(mode, ctx)` puts tools, instructions and the model snapshot (a resource,
   `llsm://model/snapshot`, read by the sidebar; no model is offered it) together.
 - `llm/tool_client.py`: a synchronous client over an MCP session on its own loop. HTTP for the panel,
@@ -94,11 +95,12 @@ after                           3 / 3     3 / 3     2 / 2
   error text") no after-run hit the limit.
 - **The one miss after:** doorgaand #1 built the model, then called `new_model` near the end, which emptied
   it, and still described a full model in its answer.
-- **Follow-up in the same chat:** 9 of 9 right afterwards, none called `new_model` again
-  (`edited`). Typical: `update_node` + `run_analysis` (ligger), `update_node` x2 (portaal),
-  `set_line_load_magnitude` x2 (doorgaand); 8 to 41 s. One caveat: in doorgaand #1 the model was already empty
-  (see above), so its follow-up built everything again with `add_*` (no `new_model`); it counts as edited
-  by the definition, but was a rebuild.
+- **Follow-up in the same chat:** the model was right afterwards in 9 of 9 (`followup_ok`), and in 8 of 9
+  it got there with the edit tools only (`edited`: no `new_model`, no `add_*`). Typical: `update_node` +
+  `run_analysis` (ligger), `update_node` x2 (portaal), `set_line_load_magnitude` x2 (doorgaand); 8 to 41 s.
+  The one rebuild is doorgaand #1, whose model was already empty (see above): it built everything again
+  with `add_*`. (A first version of the trial counted only `new_model`, which called that run an edit; the
+  numbers here use the stricter rule, recomputed from the recorded calls.)
 - **Saved-model questions, first tool only (nothing executed):** 6 of 9 right. "Welke combinaties zitten er
   in brugdek.esa?" 3 of 3 `model_contents`. "Zet verkeersbelasting op brugdek.esa." 1 of 3: once
   `moving_load_preview` with `rule='toetsmodel'` and nothing else, once the same with the file name changed
@@ -115,12 +117,14 @@ after                           3 / 3     3 / 3     2 / 2
 ```
                     built   passed   median s   follow-up ok   edited   first tool right   largest request
 before (main)       4 / 9   0 / 9       84           -            -            -                  -
-after (this build)  6 / 9   6 / 9       66         8 / 9        6 / 9        9 / 9            16,918 tokens
+after (this build)  6 / 9   6 / 9       66         8 / 9        5 / 9        9 / 9            16,918 tokens
 ```
 
 Before, five of nine runs stopped without an answer (the model wrote its next step inside its reasoning
 and fell silent) and three hit the 40-call limit. After, three hit the limit, looping on the stubbed
-calculation; in three follow-ups the model built the model again with `new_model` instead of editing it.
+calculation. In four follow-ups the model did not stay with the edit tools: three started with
+`update_node`, then built the model again with `new_model` after the stubbed calculation failed, and one
+rebuilt it with `add_*`.
 Every saved-model question got the right first tool. Thinking off stays the advice (8 of 9 against 6 of 9,
 and faster).
 

@@ -21,7 +21,6 @@ from urllib.parse import urlparse
 
 from openai import OpenAI
 
-from ..instructions import chat_system_prompt
 from .base import CancelledError
 from .credentials import get_credential
 from .tool_client import empty_snapshot
@@ -131,11 +130,10 @@ class OpenAICompatibleBackend:
 
         if not self.tools_enabled:
             return self._chat_no_tools()
-        specs, note = tools_for_turn(self.tool_client)
-        if not specs:
-            return f"{note}\n\n{self._chat_no_tools()}"
-        system = chat_system_prompt(self.tool_client.instructions)
-        tools = to_openai_tools(specs)
+        turn = tools_for_turn(self.tool_client)
+        if not turn.specs:
+            return f"{turn.note}\n\n{self._chat_no_tools()}"
+        system, tools = turn.system, to_openai_tools(turn.specs)
 
         # Best-effort tool loop. A failed request (server down, no tool
         # support, ...) becomes one clear message instead of a crash.

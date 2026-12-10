@@ -93,11 +93,18 @@ def test_a_server_that_is_not_there_is_a_clear_message():
         out = client.call("new_model", {"name": "m"})
         assert out["ok"] is False and "not reachable" in out["error"] and "Restart MCP server" in out["error"]
         assert client.snapshot() == empty_snapshot()
-        specs, note = tools_for_turn(client)
-        assert specs == [] and note.startswith(NO_TOOLS_NOTE.split("{")[0])
+        turn = tools_for_turn(client)
+        assert turn.specs == [] and turn.system == "" and turn.note.startswith(NO_TOOLS_NOTE.split("{")[0])
     finally:
         client.close()
-    assert tools_for_turn(None)[1].startswith("(SCIA tools are not available")
+    assert tools_for_turn(None).note.startswith("(SCIA tools are not available")
+
+
+def test_a_turn_gets_the_servers_tools_and_its_text_from_one_connection(fake_tools):
+    from llsm.instructions import chat_system_prompt
+    turn = tools_for_turn(fake_tools())
+    assert [t.name for t in turn.specs] == ["new_model", "add_material"] and turn.note is None
+    assert turn.system == chat_system_prompt("SERVER INSTRUCTIONS")
 
 
 def test_cancel_stops_waiting_for_a_slow_tool(monkeypatch):
@@ -189,3 +196,14 @@ def test_a_server_that_dies_during_a_call_is_said_within_seconds(tmp_path):
     finally:
         proc.kill()
         client.close()
+
+
+def test_a_call_that_lost_its_connection_leaves_a_newer_one_open():
+    client = ToolClient(lambda: None, label="test")
+    old, newer, dropped = object(), object(), []
+    client._hold = newer
+    client._drop = lambda: dropped.append(1)
+    client._drop_if(old)  # another thread already connected again
+    assert dropped == []
+    client._drop_if(newer)
+    assert dropped == [1]

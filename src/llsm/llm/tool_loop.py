@@ -2,7 +2,8 @@
 
 Owns:
 - `MAX_TOOL_ITERATIONS` (single source of truth for every chat-window backend).
-- `tools_for_turn(client)`: the tool server's tools for one turn, or a note saying why there are none.
+- `tools_for_turn(client)`: the tool server's tools and the system prompt for one turn, or a note saying
+  why there are none.
 - `invoke_tool(name, args, client, on_tool_event)`: runs a tool on the tool server through the client and
   fires the panel's tool-event callbacks; never raises.
 - Provider-format adapters, all built from the server's tool list (`llm.tool_client.ToolSpec`):
@@ -20,6 +21,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
+from ..instructions import chat_system_prompt
 from .tool_client import ToolServerUnavailable, ToolSpec
 
 
@@ -134,17 +136,28 @@ NO_TOOLS_NOTE = ("(SCIA tools are not available: {why}. This answer was made wit
                  "Tools > Restart MCP server starts the tool server again.)")
 
 
-def tools_for_turn(client) -> tuple[list[ToolSpec], str | None]:
-    """The tool server's tools for this turn, or ([], a note for the engineer saying why there are none)."""
+@dataclass(frozen=True)
+class TurnTools:
+    """What a chat-window backend sends for one turn: the server's tools and the system prompt around them.
+
+    No tools: `specs` is empty and `note` tells the engineer why; the backend answers without tools.
+    """
+    specs: list[ToolSpec]
+    system: str = ""
+    note: str | None = None
+
+
+def tools_for_turn(client) -> TurnTools:
+    """The tool server's tools and the system prompt for this turn, both from one connection."""
     if client is None:
-        return [], NO_TOOLS_NOTE.format(why="LLSM's tool server is not running")
+        return TurnTools([], note=NO_TOOLS_NOTE.format(why="LLSM's tool server is not running"))
     try:
-        specs = client.tools()
+        specs, server_text = client.tools(), client.instructions
     except ToolServerUnavailable as exc:
-        return [], NO_TOOLS_NOTE.format(why=f"LLSM's tool server is not reachable ({exc})")
+        return TurnTools([], note=NO_TOOLS_NOTE.format(why=f"LLSM's tool server is not reachable ({exc})"))
     if not specs:
-        return [], NO_TOOLS_NOTE.format(why="the tool server offered no tools")
-    return specs, None
+        return TurnTools([], note=NO_TOOLS_NOTE.format(why="the tool server offered no tools"))
+    return TurnTools(specs, system=chat_system_prompt(server_text))
 
 
 # ---------- Tool dispatch ----------
@@ -321,6 +334,7 @@ def format_gemini_assistant_with_tool_calls(response):
 __all__ = [
     "MAX_TOOL_ITERATIONS",
     "ToolCall",
+    "TurnTools",
     "tools_for_turn",
     "invoke_tool",
     "to_anthropic_tools",
