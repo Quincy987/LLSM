@@ -14,6 +14,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **De keuzes per veld staan nu ook in Claude Code's tools** (richting X/Y/Z, soort belastinggroep en -geval, duur, materiaalsoort, onderdeel van `model_contents`), met de korte uitleg per veld die alleen de andere routes hadden.
 - **Het proefscript voor lokale modellen** draait tegen dezelfde server en meet nu ook een vervolgvraag in dezelfde chat, of het eerste gereedschap bij een vraag over een opgeslagen model het juiste is, of het antwoord alleen Latijns schrift bevat, en hoe groot het verzoek werd. Het start nooit SCIA of ESA_XML en leest of schrijft geen opgeslagen model.
 
+### Fixed
+- **Het venster vindt zijn server ook als Windows het poortbestand even weigert.** Bij het opstarten leest het venster het poortnummer dat de server wegschrijft; viel dat lezen samen met het wegschrijven, dan gaf Windows "toegang geweigerd" en gaf het venster het op terwijl de server draaide, zodat elke chat zonder SCIA-gereedschap werkte. Gezien bij het testen van deze versie.
+
 ## v0.3.22 — Read what is in a saved model (2026-12-02)
 
 ### Added
