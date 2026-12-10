@@ -86,6 +86,15 @@ def normalise_schema(schema: dict) -> dict:
     return walk(copy.deepcopy(schema or {"type": "object", "properties": {}}))
 
 
+def _load_mcp() -> None:
+    """Import the MCP client modules on the calling thread (cheap after the first time)."""
+    import anyio  # noqa: F401
+    import httpx  # noqa: F401
+    import mcp  # noqa: F401
+    import mcp.client.streamable_http  # noqa: F401
+    import mcp.shared.memory  # noqa: F401
+
+
 def _cause(exc: BaseException) -> str:
     """The error an engineer can read: anyio wraps a refused connection in task-group exceptions."""
     while isinstance(exc, BaseExceptionGroup) and exc.exceptions:
@@ -153,6 +162,7 @@ class ToolClient:
         where = urlparse(url)
 
         def alive() -> bool:
+            """Something still listens on the server's port (on Windows a closed local port times out)."""
             try:
                 socket.create_connection((where.hostname, where.port), timeout=1.0).close()
                 return True
@@ -250,26 +260,30 @@ class ToolClient:
             if self._connected():
                 return self._session
             self._drop()
+            _load_mcp()  # here, not on the loop: a first import takes seconds and would stall the loop
             loop = self._ensure_loop()
 
-            async def start():
+            async def open_connection():
                 ready = loop.create_future()
                 stop = asyncio.Event()
-                hold = asyncio.ensure_future(self._hold_connection(ready, stop))
-                return ready, stop, hold
+                task = asyncio.ensure_future(self._hold_connection(ready, stop))
+                try:
+                    instructions, specs = await asyncio.wait_for(asyncio.shield(ready), CONNECT_TIMEOUT_S)
+                except BaseException:
+                    stop.set()
+                    task.cancel()
+                    raise
+                return stop, task, instructions, specs
 
             try:
-                ready, stop, hold = asyncio.run_coroutine_threadsafe(start(), loop).result(5)
-                self._stop = stop
-                self._hold = asyncio.run_coroutine_threadsafe(self._await_task(hold), loop)
-                instructions, specs = asyncio.run_coroutine_threadsafe(
-                    self._await_future(ready), loop).result(CONNECT_TIMEOUT_S)
-            except concurrent.futures.TimeoutError:
-                self._drop()
+                stop, task, instructions, specs = asyncio.run_coroutine_threadsafe(
+                    open_connection(), loop).result(CONNECT_TIMEOUT_S + 5)
+            except (concurrent.futures.TimeoutError, asyncio.TimeoutError):
                 raise ToolServerUnavailable(f"no answer from {self.label} within {CONNECT_TIMEOUT_S:.0f} s") from None
             except Exception as exc:
-                self._drop()
                 raise ToolServerUnavailable(_cause(exc)) from exc
+            self._stop = stop
+            self._hold = asyncio.run_coroutine_threadsafe(self._await_task(task), loop)
             self._instructions, self._tools = instructions, specs
             return self._session
 
@@ -279,10 +293,6 @@ class ToolClient:
             await task
         except BaseException:
             pass
-
-    @staticmethod
-    async def _await_future(fut):
-        return await fut
 
     def _drop_if(self, hold) -> None:
         """Close the connection `hold` belongs to, unless another thread already opened a newer one."""

@@ -210,3 +210,22 @@ def test_a_call_that_lost_its_connection_leaves_a_newer_one_open():
     assert dropped == []
     client._drop_if(newer)
     assert dropped == [1]
+
+
+def test_a_slow_first_connect_is_waited_for():
+    """On the owner's pc the first import of the MCP modules stalled the loop for over 5 s."""
+    from contextlib import asynccontextmanager
+    client = ToolClient.in_process("persistent")
+    real = client._opener
+
+    @asynccontextmanager
+    async def slow():
+        time.sleep(6)  # blocks the loop, as a cold import did
+        async with real() as streams:
+            yield streams
+
+    client._opener = slow
+    try:
+        assert "new_model" in client.tool_names()
+    finally:
+        client.close()
