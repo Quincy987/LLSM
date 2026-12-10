@@ -54,7 +54,7 @@ the result tools, so those numbers were made up (Claude Code called them every t
 
 | # | Check | Result |
 |---|---|---|
-| 1 | Unit tests | PASS: 697 passed (was 665 on main; new: tool parity, the client, the trial guard, turns without tools) |
+| 1 | Unit tests | PASS: 700 passed (was 665 on main; new: tool parity, the client, the trial guard, turns without tools, the port file) |
 | 2 | Tool list before/after (server of v0.3.22, `tests/unit/data/tool_list_v0.3.22.json`) | PASS: same 32/33 names, every description and both instruction texts identical; schemas only gained the allow-listed choices and argument descriptions (18 arguments). The order is now per topic. |
 | 3 | Local trial before/after, same server and settings | PASS: thinking off built 5 → 8 of 9, passed 2 → 8 of 9 (stop rule: at least 4); thinking on built 4 → 6 of 9, passed 0 → 6 of 9 (stop rule: at least 3) |
 | 4 | The trial left the engineer's files alone | PASS: `Documents\LLSM demo` identical before and after all trial runs (28 files: names, sizes, modified times); no SCIA or ESA_XML process. The 18 saved-model questions each stopped at their first call, which the guard records and does not run (by design; its unit test shows ESA_XML, SCIA and the model lookup are never reached) |
@@ -218,6 +218,31 @@ answers, and ends the call with "not reachable" (unit test `test_a_server_that_d
 fails on the old client).
 
 
+### Final check on the reviewed code
+
+After the review rounds the whole route was run again on the final code: a short trial (`--reps 1`: 3 of 3
+passed, every follow-up an edit, 2 of 3 saved-model questions right) and the real panel with real SCIA on
+the local route. In that panel run: build and calculate (45.0 kNm, 1.673 mm; hand 45, 1.64), "maak de
+overspanning 8 m" in the same SCIA and start-model copy (80.0 kNm, 5.25 mm), Esc free in 0.5 s, the server
+killed by hand reported in plain words ("ConnectError: All connection attempts failed") within 13 s, a
+second message with the server still gone answered without tools under the "SCIA tools are not
+available" note (that request held only the conversation's text: 1,526 tokens), Restart with 32 tools,
+and nothing left after closing. The demo folder and SCIA's licence selection were unchanged.
+
+**Found and fixed by this check:**
+- The panel polls the server's port file while the server swaps it in; Windows can refuse that read for an
+  instant (PermissionError) and the poll treated only a missing file as "not yet", so the panel gave up
+  while the server was running and answered without tools. Pre-existing, but the server now starts for
+  every backend. Fixed on both sides (`mcp_supervisor._read_port`, `mcp_server._atomic_write`).
+- The first connect imported the MCP client modules on the connection's own loop (over 5 s cold on this
+  pc) and an inner 5 s wait gave up: the first message after a start could have gone without tools. The
+  modules are now imported on the calling thread and connecting has one 30 s limit.
+- A refused connection was reported as "ExceptionGroup: unhandled errors in a TaskGroup"; it now names the
+  cause.
+
+After a Restart the local model did not try the tools again in two runs: its history said they were
+broken. The tools were sent (that request was 9,254 tokens); the model chose not to use them.
+
 ## Known and open
 
 - **Saved-model writers and LLSM's own SCIA.** `bedding_apply`, `moving_load_apply` and `report_write` go
@@ -235,3 +260,8 @@ fails on the old client).
   Gemini schema conversion); not run against the real services. The Anthropic API route was not run
   live either: no key is configured here.
 - The local model's answers are longer than the answer rules allow (6 to 15 lines against 5).
+- **Harmless log noise:** during a long call the client checks every 3 s that the server's port still
+  answers. While the server is busy (loading SCIA) Windows' asyncio sometimes logs "ERROR Exception in
+  callback ... ConnectionResetError" in `mcp.log` (one or two per run, at the first long call). It
+  did not show against an idle server (0 in 200 checks), so a fix could not be shown to work and none
+  was made.
