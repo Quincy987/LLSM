@@ -43,6 +43,7 @@ guarantee: a model can still ignore numbers it was given.
 | 4 | Real SCIA, real panel, local route, three two-turn chats | PASS: 6 of 6 calculating turns gave SCIA's numbers, taken from the calculation's answer (result tools not called); every follow-up edited the same model |
 | 5 | The same two turns on the Claude Code route | PASS: 2 of 2 with SCIA's numbers, taken from the calculation's answer; no regression |
 | 6 | Nothing left running | PASS: no SCIA, ESA_XML, llama-server or tool-server process; ports 8089 and 8765 free; SCIA's licence choice file (`UserSelection.json`) and `Documents\LLSM demo` unchanged |
+| 7 | The checks again on the reviewed code | PASS: trial 6 of 6, real SCIA 2 of 2 with SCIA's numbers, nothing left running (below) |
 
 ### 2. The trial's results section
 
@@ -124,6 +125,24 @@ twice, then a push SCIA did not finish; LLSM closed SCIA, said so and the next l
 from docs/verify/phase2-pilot.md and phase0-route.md; this change does not touch the start. It cost the
 first turn 377 s (local) and 674 s (Claude Code).
 
+### 7. Final check on the reviewed code
+
+Five review rounds changed the product code once (one check for "results that still describe the model",
+used by `run_analysis`, the result tools and the new answer) and the trial's verdict several times, so the
+checks were run again on the final commit:
+
+- Unit tests: 716 passed.
+- Trial results section, `--reps 1`, the three requests with their follow-ups: 6 of 6 turns gave SCIA's
+  numbers from the calculation's answer, no result tool called, errors 0, exit code 0. Two follow-up
+  replies read by eye: portal 114.0 kNm / -19.1 mm, continuous beam 69.02 kNm / -8.85 mm, as calculated.
+- Real SCIA, real panel, local route, one two-turn chat: 45,0 kNm and -1,673 mm, then after
+  "Maak de overspanning 8 m en reken opnieuw." (`update_node` + `run_analysis`, same model) 80,0 kNm and
+  -5,25 mm: SCIA's numbers both times. SCIA's first start failed again in the same way and the second
+  worked (374 s for the first turn, 42 s for the second).
+- Afterwards no SCIA, ESA_XML, llama-server or tool-server process; ports 8089 and 8765 free; SCIA's licence
+  choice file and `Documents\LLSM demo` unchanged. `mcp.log` held one "ConnectionResetError" callback at
+  the first long call: the known noise (docs/verify/tool-parity.md, "Known and open").
+
 ## Known and open
 
 - **Not a guarantee.** The numbers are offered and the answer says to use only them; a model can still
@@ -143,7 +162,8 @@ first turn 377 s (local) and 674 s (Claude Code).
   invented). A turn where the chat itself failed counts as "no numbers" and is also counted under errors
   in the summary (0 in these runs). The trial's exit code is 0 only when every build run passed and every
   calculating turn gave SCIA's numbers.
-- **SCIA's first start failed in both live runs** (HubServer did not spawn; a retry worked). Known
-  before, not caused here, but twice in two runs today: worth its own look if it keeps happening.
+- **SCIA's first start failed in all three live panel runs today** (HubServer did not spawn after SCIA's
+  own "Server start timeout"; the next launch worked each time, costing about 3 to 6 minutes). Known
+  before and not touched here, but three in three is a pattern: worth its own look.
 - Unchanged from v0.3.23: values the engineer did not give (no rule yet), a reasoning setting, the
   saved-model writers next to LLSM's own SCIA.
