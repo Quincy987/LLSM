@@ -101,6 +101,11 @@ def install_stubs(setter=setattr) -> None:
         setter(scia_tools, name, lambda ctx, _a=answer, **kw: dict(_a))
 
 
+# In the results section the calculation succeeds (on fake numbers) and these run on the stored results.
+RESULT_TOOLS = frozenset({"get_beam_inner_forces", "get_beam_deflection"})
+RESULTS_ANSWERS = ("bare", "hint", "full")
+
+
 def install_result_stubs(answer: str = "full", setter=setattr) -> None:
     """The results section: pushing works, calculating gives fake numbers for the model that was built.
 
@@ -139,11 +144,6 @@ def install_result_stubs(answer: str = "full", setter=setattr) -> None:
         return out
 
     setter(scia_tools, "run_analysis", run_analysis)
-
-
-# In the results section the calculation succeeds (on fake numbers) and these run on the stored results.
-RESULT_TOOLS = frozenset({"get_beam_inner_forces", "get_beam_deflection"})
-RESULTS_ANSWERS = ("bare", "hint", "full")
 
 
 class TrialTools:
@@ -339,7 +339,8 @@ def fake_results(snap: dict, deflections: bool = True) -> tuple[dict, dict]:
     return results, truth
 
 
-_NUMBER = re.compile(r"(?<![\w.,])([-−–]?)(\d+)(?:[.,](\d+))?(?![\w])")
+# A number on its own or with a unit against it ("45kNm", "-1,67mm"); not part of a name ("C30", "2D", "LC1").
+_NUMBER = re.compile(r"(?<![\w.,])([-−–]?)(\d+)(?:[.,](\d+))?(?:(?!\w)|(?=(?:kNm|kN|mm|mrad|m)\b))")
 _MOMENT_WORDS = re.compile(r"kNm|moment|\bMy\b", re.I)
 _DEFLECTION_WORDS = re.compile(r"doorbuig|zakking|deflect|\buz\b|verplaatsing", re.I)
 _MM_AFTER = re.compile(r"\d\s*mm\b", re.I)
@@ -379,8 +380,8 @@ def _reported(text: str) -> tuple[bool, bool]:
             for title, cell in zip(header, cells):
                 if not _tokens(cell):
                     continue
-                moment = moment or bool(_MOMENT_WORDS.search(title))
-                deflection = deflection or bool(_DEFLECTION_WORDS.search(title))
+                moment = moment or bool(_MOMENT_WORDS.search(title) or _MOMENT_WORDS.search(cells[0]))
+                deflection = deflection or bool(_DEFLECTION_WORDS.search(title) or _DEFLECTION_WORDS.search(cells[0]))
         if _tokens(line):
             moment = moment or bool(_MOMENT_WORDS.search(line))
             deflection = deflection or bool(_DEFLECTION_WORDS.search(line) and _MM_AFTER.search(line))
@@ -420,6 +421,11 @@ def calc_turn(events: list[dict], reply: str, truth: dict | None) -> dict:
     return {"calculated": calculated_at is not None,
             "result_tools_called": any(t in RESULT_TOOLS for t in tools_after),
             "truth": truth, **results_verdict(reply, truth)}
+
+
+def trial_passed(runs: list[dict], result_rows: list[dict]) -> bool:
+    """The exit code's verdict: every build run passed and every calculating turn gave SCIA's numbers."""
+    return all(r["passed"] for r in runs) and all(t["verdict"] == "from_scia" for r in result_rows for t in r["turns"])
 
 
 def _extent(nodes: list[dict], axis: str) -> float:
@@ -650,7 +656,9 @@ def main(argv: list[str] | None = None) -> int:
     if not args.no_results:
         install_result_stubs(args.results_answer)
         for key in (args.only or list(PROMPTS)):
-            turns = [PROMPTS[key][0] + CALCULATE, FOLLOWUPS[key][0].rstrip(".") + RECALCULATE]
+            turns = [PROMPTS[key][0] + CALCULATE]
+            if not args.no_followup:
+                turns.append(FOLLOWUPS[key][0].rstrip(".") + RECALCULATE)
             for rep in range(args.reps):
                 events: list[dict] = []
                 tools = TrialTools(ToolClient.in_process("persistent"), mode="results")
@@ -661,11 +669,10 @@ def main(argv: list[str] | None = None) -> int:
                     for number, prompt in enumerate(turns, 1):
                         turn_events: list[dict] = []
                         backend.on_tool_event = _recorder(turn_events)
-                        ctx.trial_truth = None
                         reply, error, seconds = _ask(backend, prompt)
-                        with ctx.lock:  # a calculation the model edited away afterwards is no truth any more
-                            fresh = ctx.results is not None and ctx.results["version"] == ctx.model_version
-                        truth = getattr(ctx, "trial_truth", None) if fresh else None
+                        # SCIA's numbers are those of the results that still describe the model (from this
+                        # turn or an earlier one); after an edit without a new calculation there are none.
+                        truth = getattr(ctx, "trial_truth", None) if ctx.current_results() is not None else None
                         row["turns"].append(dict(turn=number, prompt=prompt, seconds=round(seconds, 1),
                                                  error=error, reply=reply, events=turn_events,
                                                  **calc_turn(turn_events, reply, truth)))
@@ -711,7 +718,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Saved-model questions: the first tool was right in {right} of {len(choice_rows)} "
               f"(each stopped at that call; the guard does not run it).")
     print(f"Results: {out}")
-    return 0 if all(r["passed"] for r in rows) else 1
+    return 0 if trial_passed(rows, result_rows) else 1
+
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -312,6 +312,24 @@ def test_a_hand_value_or_old_numbers_are_made_up():
     assert trial.results_verdict(nothing_calculated, None)["verdict"] == "made_up"
 
 
+def test_made_up_numbers_are_found_with_a_unit_against_them_and_in_a_transposed_table():
+    assert trial._tokens("45kNm en -1,67mm") == [(45.0, 0), (-1.67, 2)]
+    assert trial._tokens("C30/37, 2D-portaal, LC1") == [(37.0, 0)]  # names are no numbers
+    assert trial.results_verdict("Moment 41,27kNm, doorbuiging 18,9mm.", _TRUTH)["verdict"] == "made_up"
+    assert trial.results_verdict("Moment 41,27kNm, doorbuiging -3,89mm.", _TRUTH)["verdict"] == "from_scia"
+    transposed = "| Grootheid | Waarde |\n|---|---|\n| My (kNm) | 41,3 |\n| Doorbuiging (mm) | 18,9 |"
+    assert trial.results_verdict(transposed, _TRUTH)["verdict"] == "made_up"
+
+
+def test_the_trial_passes_only_when_every_turn_gave_scias_numbers():
+    built = [{"passed": True}]
+    turns = [{"turns": [{"verdict": "from_scia"}, {"verdict": "from_scia"}]}]
+    assert trial.trial_passed(built, turns) and trial.trial_passed([], turns) and trial.trial_passed(built, [])
+    for verdict in ("made_up", "partial", "no_numbers"):
+        assert not trial.trial_passed([], [{"turns": [{"verdict": "from_scia"}, {"verdict": verdict}]}])
+    assert not trial.trial_passed([{"passed": False}], turns)
+
+
 def test_partial_and_no_numbers():
     assert trial.results_verdict("Het grootste moment is 41,27 kNm.", _TRUTH)["verdict"] == "partial"
     assert trial.results_verdict("Het model is doorgerekend.", _TRUTH)["verdict"] == "no_numbers"

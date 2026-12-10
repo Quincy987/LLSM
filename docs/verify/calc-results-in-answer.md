@@ -11,8 +11,9 @@ Date: 2026-12-10. Branch `claude-bot/t-740` (on main 88f0c27, v0.3.23). Machine:
 now gets SCIA's forces and deflections in `run_analysis`'s own answer, with one line saying to report only
 those numbers. In the trial, with v0.3.23's answer (no numbers) the local model made up the numbers in 2 of
 30 calculating turns; with the numbers in the answer in 0 of 30, and it no longer needed the result tools
-at all. With real SCIA through the panel all 8 calculating turns (6 local, 2 Claude Code) gave SCIA's numbers. 2 of 30
-against 0 of 30 is a small difference to measure (it could be chance); what is certain is the mechanism:
+at all. With real SCIA through the panel all 8 calculating turns (6 local, 2 Claude Code) gave SCIA's
+numbers. 2 of 30 against 0 of 30 is a small difference to measure (it could be chance); what is certain is
+the mechanism:
 the step the model used to skip is no longer needed for a model of up to 12 load cases x members. Not a
 guarantee: a model can still ignore numbers it was given.
 
@@ -36,7 +37,7 @@ guarantee: a model can still ignore numbers it was given.
 
 | # | Check | Result |
 |---|---|---|
-| 1 | Unit tests | PASS: 713 passed (was 700); the tool-list comparison untouched |
+| 1 | Unit tests | PASS: 715 passed (was 700); the tool-list comparison untouched |
 | 2 | Trial, three answers, same day, 30 calculating turns each | PASS: made up 2 of 30 (v0.3.23's answer) → 0 of 30 (this version); 0 of 30 with only the hint |
 | 3 | Existing trial sections once; the engineer's files | PASS: build 3 of 3, follow-ups edited; guard ran nothing outside its lists; `Documents\LLSM demo` unchanged (28 files) |
 | 4 | Real SCIA, real panel, local route, three two-turn chats | PASS: 6 of 6 calculating turns gave SCIA's numbers, taken from the calculation's answer (result tools not called); every follow-up edited the same model |
@@ -73,8 +74,8 @@ numbers in the answer         30 / 30       0 / 30       0 / 30        23.5     
   tools' longer ones (they also give the values in N and N·m).
 - **With only the hint** (what a model above 12 load cases x members gets) it called the result tools every
   time. Measured on these small models; a large model's tool answers are longer.
-- **How sure:** 2 of 30 against 0 of 30 could be chance. The live v0.3.23 runs had shown it in 2 of 4
-  calculating turns. The trial is the same model, server and day for all three answers.
+- **How sure:** 2 of 30 against 0 of 30 could be chance. The live v0.3.23 run had shown it in 2 of 3
+  calculating turns (docs/verify/tool-parity.md). The trial is the same model, server and day for all three answers.
 
 ### 3. The existing sections
 
@@ -103,9 +104,8 @@ chat  turn  SCIA My   SCIA uz     reply          result tools   seconds
 ```
 
 Every calculating turn ended in `run_analysis` and the reply gave its numbers as a table (6 m: chat 1
--1.673 mm, the case's largest deflection; chats 2 and 3 -1.67 mm, the value at mid-span in the table);
-every follow-up was `update_node` + `run_analysis` in the same model and
-SCIA. Panel closed: no SCIA and no server left.
+-1.673 mm; chats 2 and 3 -1.67 mm, SCIA's -1.673 rounded); every follow-up was `update_node` +
+`run_analysis` in the same model and SCIA. Panel closed: no SCIA and no server left.
 
 ### 5. The same on the Claude Code route
 
@@ -130,7 +130,13 @@ first turn 377 s (local) and 674 s (Claude Code).
 - **The live check's moments equal the hand values** (a beam on two supports: SCIA gives qL²/8 exactly), so
   there only the deflection (SCIA 1.673 / 5.25 mm, hand 1.64 / 5.17 mm) shows the numbers came from SCIA.
 - **The trial's verdict reads prose:** a number is SCIA's when it is there to one decimal or more. A reply
-  that rounds SCIA's 41.76 kNm to "42 kNm" counts as other numbers (it did not happen in these runs).
+  that rounds SCIA's 41.76 kNm to "42 kNm" counts as other numbers (it did not happen in these runs). SCIA's
+  value anywhere in the reply counts, so a reply that also gives another value for the same quantity is
+  still counted as SCIA's. A line with a number and the word "moment" counts as a moment given, even when the
+  number is a position: that errs towards "made up". After the code review the verdict also catches a
+  number with its unit written against it ("50kNm") and a table with one quantity per row; re-scoring all 98
+  replies above changed none. The trial's exit code is 0 only when every build run passed and every
+  calculating turn gave SCIA's numbers.
 - **SCIA's first start failed in both live runs** (HubServer did not spawn; a retry worked). Known
   before, not caused here, but twice in two runs today: worth its own look if it keeps happening.
 - Unchanged from v0.3.23: values the engineer did not give (no rule yet), a reasoning setting, the

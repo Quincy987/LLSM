@@ -65,6 +65,12 @@ class LlsmContext:
             self.results = None
             self.last_calc_ok = False
 
+    def current_results(self) -> dict | None:
+        """The last calculation's results if they describe the model as it is now, else None."""
+        with self.lock:
+            results = self.results
+            return results if results is not None and results["version"] == self.model_version else None
+
     def ensure_session(self, visible: bool = False) -> SciaSession:
         if self.session is None:
             self.session = SciaSession(visible=visible)
@@ -488,11 +494,10 @@ def _with_numbers(ctx: LlsmContext, status: dict) -> dict:
         return status
     out = dict(status)
     members, cases = _members_and_cases(ctx)
-    with ctx.lock:
-        fresh = ctx.results is not None and ctx.results["version"] == ctx.model_version
-        stored = list(ctx.results["cases"]) if fresh else []
-    if fresh and len(members) * len(cases) <= RESULTS_IN_ANSWER_MAX_ROWS:
-        out["results"], refusal = _results_in_answer(ctx, [c for c in cases if c in stored] or stored)
+    results = ctx.current_results()
+    if results is not None and len(members) * len(cases) <= RESULTS_IN_ANSWER_MAX_ROWS:
+        stored = list(results["cases"])
+        out["results"], refusal = _results_in_answer(ctx, results, [c for c in cases if c in stored] or stored)
         if refusal:
             out["deflections_not_given"] = refusal
         out["reading"], out["note"] = READING_WITH_RESULTS, FROM_A_COPY
@@ -502,16 +507,14 @@ def _with_numbers(ctx: LlsmContext, status: dict) -> dict:
     return out
 
 
-def _results_in_answer(ctx: LlsmContext, cases: list[str]) -> tuple[dict, str | None]:
+def _results_in_answer(ctx: LlsmContext, results: dict, cases: list[str]) -> tuple[dict, str | None]:
     """Per load case and member: positions and the non-zero forces (kN, kNm), deflections (mm), the case's
     largest deflection. Built from get_beam_inner_forces / get_beam_deflection, in their display units only."""
-    with ctx.lock:
-        per_case = {c: sorted(ctx.results["cases"].get(c, {})) for c in cases}
     out: dict = {}
     refusal = None
-    for case, members in per_case.items():
+    for case in cases:
         entry: dict = {"members": {}}
-        for member in members:
+        for member in sorted(results["cases"].get(case, {})):
             got: dict = {}
             forces = get_beam_inner_forces(ctx, member, case)
             if forces.get("ok"):
@@ -542,9 +545,7 @@ def run_analysis(ctx: LlsmContext, confirm: bool = False) -> dict:
     running = calc_jobs.running()
     if running is not None:
         return _with_numbers(ctx, _calc_status(running.id))
-    with ctx.lock:
-        fresh = ctx.results is not None and ctx.results["version"] == ctx.model_version
-    if fresh and ctx.calc_job is not None and calc_jobs.get(ctx.calc_job) is not None:
+    if ctx.current_results() is not None and ctx.calc_job is not None and calc_jobs.get(ctx.calc_job) is not None:
         # nothing changed since the last calculation (an edit or push drops results): give that one again
         return _with_numbers(ctx, {**_calc_status(ctx.calc_job, 0), "already_calculated": True})
     sess = ctx.session
@@ -870,8 +871,7 @@ DEFLECTION_NOTE = (
 
 
 def _results_or_error(ctx: LlsmContext) -> tuple[dict | None, dict | None]:
-    with ctx.lock:
-        results = ctx.results if ctx.results is not None and ctx.results["version"] == ctx.model_version else None
+    results = ctx.current_results()
     if results is not None:
         return results, None
     if ctx.project_opened and ctx.calc_checked and ctx.start_copy is None:
