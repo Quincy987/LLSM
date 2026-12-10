@@ -69,6 +69,10 @@ Exit: pytest green with no env leakage; launching LLSM next to a hand-opened SCI
    units}` — VibeModel's response stamp, from the in-memory model for now.
 6. One tool registry for all backends: the direct-API backends import the same tool table the MCP
    server uses (check the unmerged `claude-bot/t-246` refactor first).
+   **Done in v0.3.23, differently:** the direct-API and local backends do not import a table, they
+   are clients of the MCP server itself (`llm/tool_client.py`), so SCIA lives in one process and the
+   state block (item 5) reaches every route. `claude-bot/t-246` turned out not to be a registry (it
+   de-duplicates snapshot/restore code). docs/verify/tool-parity.md
 
 Exit: unit tests on the envelope and name resolution; a wrong material name in chat yields a one-shot
 self-correction (log shows one retry, not three).

@@ -287,8 +287,10 @@ def test_load_case_tool_has_no_duration_for_a_permanent_case():
     assert out["action_type"] == "Permanent" and "duration" not in out
 
 
-def test_api_schema_offers_every_group_kind_and_the_case_options():
-    from llsm.llm.tools import TOOL_DEFS
-    defs = {d["name"]: d["input_schema"]["properties"] for d in TOOL_DEFS}
+def test_the_server_schema_offers_every_group_kind_and_the_case_options(server_specs):
+    from llsm.scia.builder import ACTION_TYPES, DURATIONS
+    defs = {t.name: t.input_schema["properties"] for t in server_specs}
     assert defs["add_load_group"]["kind"]["enum"] == list(ACTION_TYPE_BY_GROUP_KIND)
     assert {"action_type", "duration"} <= set(defs["add_load_case"])
+    assert defs["add_load_case"]["action_type"]["enum"] == list(ACTION_TYPES)
+    assert defs["add_load_case"]["duration"]["enum"] == list(DURATIONS)

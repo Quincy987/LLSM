@@ -1,23 +1,20 @@
-"""Provider-neutral tool-use plumbing.
+"""Provider-neutral tool-use plumbing for the chat-window backends.
 
 Owns:
-- `MAX_TOOL_ITERATIONS` (single source of truth — Anthropic + the new
-  backends import from here, not from anthropic_backend).
-- `invoke_tool(name, args, ctx, on_tool_event)` — dispatches to the
-  `llsm.scia.tools` functions, fires the panel's tool-event callbacks,
-  wraps unknown tools / exceptions as `{"ok": False, "error": ...}`.
-- Provider-format adapters (Phase B):
-    `to_openai_tools()`, `to_gemini_tools()`,
-    `extract_openai_tool_calls(message)`,
-    `extract_gemini_tool_calls(response)`,
+- `MAX_TOOL_ITERATIONS` (single source of truth for every chat-window backend).
+- `tools_for_turn(client)`: the tool server's tools and the system prompt for one turn, or a note saying
+  why there are none.
+- `invoke_tool(name, args, client, on_tool_event)`: runs a tool on the tool server through the client and
+  fires the panel's tool-event callbacks; never raises.
+- Provider-format adapters, all built from the server's tool list (`llm.tool_client.ToolSpec`):
+    `to_openai_tools(specs)`, `to_anthropic_tools(specs)`, `to_gemini_tools(specs)`,
+    `extract_openai_tool_calls(message)`, `extract_gemini_tool_calls(response)`,
     `format_openai_tool_result(...)`, `format_gemini_tool_result(...)`.
-  These import their respective SDK types lazily (inside the function)
-  so importing tool_loop.py stays SDK-free at module load — same
-  discipline as `providers.py` (CR-1).
+- `text_only_openai/anthropic/gemini(messages)`: the history of a turn without tools, text only.
+  These import their SDK types lazily (inside the function) so importing tool_loop.py stays SDK-free at
+  module load — same discipline as `providers.py` (CR-1).
 
-Anthropic-format adapters are *not* needed: AnthropicBackend uses
-TOOL_DEFS directly (those are already in Anthropic's
-`{"name", "description", "input_schema"}` shape).
+There is no tool table here: the MCP server (`llsm.server_tools`) is the only place tools are defined.
 """
 from __future__ import annotations
 
@@ -25,8 +22,8 @@ import json
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
-from ..scia import tools as scia_tools
-from .tools import TOOL_DEFS, TOOL_NAMES
+from ..instructions import chat_system_prompt
+from .tool_client import ToolServerUnavailable, ToolSpec
 
 
 # Single source of truth for how many tool-loop iterations a chat() can
@@ -134,26 +131,54 @@ def resolve_turn_without_tools(
     ))
 
 
-# ---------- Tool dispatch (was AnthropicBackend._invoke_tool) ----------
+# ---------- The tools of one turn ----------
+
+NO_TOOLS_NOTE = ("(SCIA tools are not available: {why}. This answer was made without them; "
+                 "Tools > Restart MCP server starts the tool server again.)")
+
+
+@dataclass(frozen=True)
+class TurnTools:
+    """What a chat-window backend sends for one turn: the server's tools and the system prompt around them.
+
+    No tools: `specs` is empty and `note` tells the engineer why; the backend answers without tools.
+    """
+    specs: list[ToolSpec]
+    system: str = ""
+    note: str | None = None
+
+
+def tools_for_turn(client) -> TurnTools:
+    """The tool server's tools and the system prompt for this turn, both from one connection."""
+    if client is None:
+        return TurnTools([], note=NO_TOOLS_NOTE.format(why="LLSM's tool server is not running"))
+    try:
+        specs, server_text = client.tools(), client.instructions
+    except ToolServerUnavailable as exc:
+        return TurnTools([], note=NO_TOOLS_NOTE.format(why=f"LLSM's tool server is not reachable ({exc})"))
+    if not specs:
+        return TurnTools([], note=NO_TOOLS_NOTE.format(why="the tool server offered no tools"))
+    return TurnTools(specs, system=chat_system_prompt(server_text))
+
+
+# ---------- Tool dispatch ----------
 
 def invoke_tool(
     name: str,
     args: dict,
-    ctx,
+    client,
     on_tool_event: Optional[Callable] = None,
     *,
     verbose: bool = False,
 ) -> dict:
-    """Dispatch a tool call to llsm.scia.tools, return a dict result.
+    """Run a tool on the tool server and return its result dict.
 
-    Always returns a dict — unknown tools and exceptions are wrapped as
-    `{"ok": False, "error": ...}` so the provider's tool_result block can
-    serialize them without dropping the loop.
+    Always returns a dict — unknown tools and failures are wrapped as `{"ok": False, "error": ...}` so the
+    provider's tool_result block can serialize them without dropping the loop.
 
-    `on_tool_event(phase, name, payload)` fires once before
-    (phase="start", payload=args) and once after (phase="end",
-    payload={"ok": bool, "error": str}) each call. Best-effort: callback exceptions are swallowed so the panel
-    queue can never break tool execution.
+    `on_tool_event(phase, name, payload)` fires once before (phase="start", payload=args) and once after
+    (phase="end", payload={"ok": bool, "error": str}) each call. Best-effort: callback exceptions are
+    swallowed so the panel queue can never break tool execution.
     """
     def _emit(phase: str, payload):
         if on_tool_event is None:
@@ -163,50 +188,106 @@ def invoke_tool(
         except Exception:
             pass
 
-    if name not in TOOL_NAMES:
+    def _fail(error: str) -> dict:
         _emit("start", args)
-        _emit("end", {"ok": False, "error": f"unknown tool {name!r}"})
-        return {"ok": False, "error": f"unknown tool {name!r}"}
-    fn = getattr(scia_tools, name, None)
-    if fn is None:
-        _emit("start", args)
-        _emit("end", {"ok": False, "error": f"tool {name!r} not implemented"})
-        return {"ok": False, "error": f"tool {name!r} not implemented"}
+        _emit("end", {"ok": False, "error": error})
+        return {"ok": False, "error": error}
+
+    if client is None:
+        return _fail("LLSM's tool server is not running")
+    try:
+        known = client.tool_names()
+    except Exception as exc:
+        return _fail(f"LLSM's tool server is not reachable ({exc})")
+    if name not in known:
+        return _fail(f"unknown tool {name!r}")
     if verbose:
         print(f"[tool] {name}({args})")
     _emit("start", args)
     try:
-        result = fn(ctx, **args)
+        result = client.call(name, args if isinstance(args, dict) else {})
     except Exception as e:
-        _emit("end", {"ok": False, "error": f"{type(e).__name__}: {e}"})
-        return {"ok": False, "error": f"{type(e).__name__}: {e}"}
-    ok = bool(result.get("ok", True)) if isinstance(result, dict) else True
-    error = str(result.get("error") or "") if isinstance(result, dict) and not ok else ""
+        result = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+    if not isinstance(result, dict):
+        result = {"ok": True, "result": result}
+    ok = result.get("ok") is not False  # a calculation still running answers ok null: not a failure
+    error = str(result.get("error") or "") if not ok else ""
     _emit("end", {"ok": ok, "error": error})
     return result
 
 
+# ---------- History for a turn without tools ----------
+#
+# A turn without tools (tools off, or the tool server gone) must not send earlier tool calls and tool
+# results: Anthropic refuses tool blocks in a request that defines no tools, Gemini function calls
+# likewise. These keep only the text of the conversation, one message per turn of the same role.
+
+def _merged(turns: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
+    for role, text in turns:
+        if not text:
+            continue
+        if out and out[-1][0] == role:
+            out[-1] = (role, f"{out[-1][1]}\n\n{text}")
+        else:
+            out.append((role, text))
+    return out
+
+
+def text_only_openai(messages: list[dict]) -> list[dict]:
+    """OpenAI-format history without tool calls and tool results."""
+    turns = [(m["role"], m.get("content") or "") for m in messages
+             if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)]
+    return [{"role": role, "content": text} for role, text in _merged(turns)]
+
+
+def _block_text(block) -> str:
+    kind = block.get("type") if isinstance(block, dict) else getattr(block, "type", None)
+    if kind != "text":
+        return ""
+    return (block.get("text") if isinstance(block, dict) else getattr(block, "text", "")) or ""
+
+
+def text_only_anthropic(messages: list[dict]) -> list[dict]:
+    """Anthropic-format history with only its text blocks."""
+    turns = []
+    for m in messages:
+        content = m.get("content")
+        text = content if isinstance(content, str) else "\n".join(
+            t for t in (_block_text(b) for b in content or []) if t)
+        turns.append((m.get("role"), text))
+    return [{"role": role, "content": text} for role, text in _merged(turns)]
+
+
+def text_only_gemini(messages: list) -> list[dict]:
+    """Gemini-format history (dicts or SDK Content objects) with only its text parts."""
+    turns = []
+    for m in messages:
+        role = m.get("role") if isinstance(m, dict) else getattr(m, "role", None)
+        parts = m.get("parts") if isinstance(m, dict) else getattr(m, "parts", None)
+        texts = [(p.get("text") if isinstance(p, dict) else getattr(p, "text", None)) for p in parts or []]
+        turns.append((role, "\n".join(t for t in texts if t)))
+    return [{"role": role, "parts": [{"text": text}]} for role, text in _merged(turns)]
+
+
+# ---------- Anthropic tool format ----------
+
+def to_anthropic_tools(specs: list[ToolSpec]) -> list[dict]:
+    """The server's tools in Anthropic's `{"name", "description", "input_schema"}` shape."""
+    return [{"name": t.name, "description": t.description, "input_schema": t.input_schema} for t in specs]
+
+
 # ---------- OpenAI tool format ----------
 
-def to_openai_tools() -> list[dict]:
-    """Convert TOOL_DEFS to OpenAI's tools array format.
+def to_openai_tools(specs: list[ToolSpec]) -> list[dict]:
+    """The server's tools in OpenAI's tools array format.
 
-    Anthropic shape:
-        {"name", "description", "input_schema": {...}}
-    OpenAI shape:
-        {"type": "function", "function": {"name", "description", "parameters": {...}}}
+    {"type": "function", "function": {"name", "description", "parameters": {...}}}
     """
-    out: list[dict] = []
-    for d in TOOL_DEFS:
-        out.append({
-            "type": "function",
-            "function": {
-                "name": d["name"],
-                "description": d.get("description", ""),
-                "parameters": d.get("input_schema", {"type": "object", "properties": {}}),
-            },
-        })
-    return out
+    return [{
+        "type": "function",
+        "function": {"name": t.name, "description": t.description, "parameters": t.input_schema},
+    } for t in specs]
 
 
 def extract_openai_tool_calls(message) -> list[ToolCall]:
@@ -239,21 +320,17 @@ def format_openai_tool_result(tool_call_id: str, result: dict) -> dict:
 
 # ---------- Gemini tool format ----------
 
-def to_gemini_tools():
-    """Convert TOOL_DEFS into Gemini's `Tool(function_declarations=[...])`.
+def to_gemini_tools(specs: list[ToolSpec]):
+    """The server's tools as one Gemini `Tool(function_declarations=[...])`.
 
-    Lazy SDK import (CR-1). Returns a list with one Tool wrapping all our
-    function declarations — Gemini accepts either a list of single-decl
-    Tools or one Tool with many declarations; we use the latter.
+    Lazy SDK import (CR-1). The JSON schema goes in as is (`parameters_json_schema`) when the installed
+    SDK has it, so no schema is converted by hand; an older SDK gets it as `parameters`.
     """
     from google.genai import types  # lazy
-    decls = []
-    for d in TOOL_DEFS:
-        decls.append({
-            "name": d["name"],
-            "description": d.get("description", ""),
-            "parameters": d.get("input_schema", {"type": "object", "properties": {}}),
-        })
+    as_json = "parameters_json_schema" in getattr(types.FunctionDeclaration, "model_fields", {})
+    key = "parameters_json_schema" if as_json else "parameters"
+    decls = [types.FunctionDeclaration(name=t.name, description=t.description, **{key: t.input_schema})
+             for t in specs]
     return [types.Tool(function_declarations=decls)]
 
 
@@ -312,7 +389,13 @@ def format_gemini_assistant_with_tool_calls(response):
 __all__ = [
     "MAX_TOOL_ITERATIONS",
     "ToolCall",
+    "TurnTools",
+    "tools_for_turn",
     "invoke_tool",
+    "text_only_openai",
+    "text_only_anthropic",
+    "text_only_gemini",
+    "to_anthropic_tools",
     "to_openai_tools",
     "extract_openai_tool_calls",
     "format_openai_tool_result",

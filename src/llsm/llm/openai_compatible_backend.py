@@ -9,6 +9,8 @@ SCIA tools are on by default (`ProviderSpec.default_tools_enabled`): a
 large local model (20-30 GB class) drives them correctly for simple beam
 models, small ones (5-8 GB) build wrong models. See docs/verify/local-models.md and
 scripts/local_model_trial.py. The Tools menu switches a chat to chat-only.
+The tools and their instructions come from LLSM's tool server (`tool_client`), the same
+ones Claude Code gets.
 """
 from __future__ import annotations
 
@@ -19,12 +21,14 @@ from urllib.parse import urlparse
 
 from openai import OpenAI
 
-from ..scia.tools import LlsmContext
 from .base import CancelledError
 from .credentials import get_credential
+from .tool_client import empty_snapshot
 from .tool_loop import (
     MAX_TOOL_ITERATIONS,
     invoke_tool,
+    text_only_openai,
+    tools_for_turn,
     to_openai_tools,
     extract_openai_tool_calls,
     format_openai_tool_result,
@@ -55,16 +59,6 @@ _SYSTEM_PROMPT_CHAT_ONLY = (
     "In this conversation you are running in chat-only mode — you cannot drive "
     "SCIA directly. Answer the user's questions clearly and concisely."
 )
-
-_SYSTEM_PROMPT_WITH_TOOLS = (
-    "You are LLSM, an AI assistant that drives SCIA Engineer. Use the SCIA "
-    "tools to build models. Workflow: new_model -> add_material -> "
-    "add_rectangular_section -> add_node -> add_beam -> supports -> "
-    "load_group -> load_case -> add_line_load -> launch_scia -> push_model "
-    "-> run_analysis -> close_scia. Lengths in mm; line loads in kN/m; "
-    "Z up; gravity = direction='Z' with NEGATIVE magnitude."
-)
-
 
 def _host_label(base_url: str) -> str:
     """Short tag like '[ollama]' or '[localhost:1234]' for ModelRef display."""
@@ -97,13 +91,18 @@ class OpenAICompatibleBackend:
     on_tool_event: Any = None
     # Matches ProviderSpec.default_tools_enabled; a chat's own flag wins.
     tools_enabled: bool = True
+    # LLSM's tool server (llm.tool_client.ToolClient). Owned by whoever made it: close() leaves it open.
+    tool_client: Any = None
+    # Prompt tokens the server counted: the last request, and the largest in this backend's life.
+    last_prompt_tokens: int | None = field(default=None, init=False)
+    prompt_tokens_max: int = field(default=0, init=False)
 
     _client: OpenAI = field(init=False)
     _messages: list[dict] = field(default_factory=list, init=False)
     _cancelled: threading.Event = field(default_factory=threading.Event, init=False)
     _current_stream: Any = field(default=None, init=False)
     _host_label: str = field(default="", init=False)
-    _ctx: LlsmContext = field(default_factory=LlsmContext, init=False)
+    _busy: bool = field(default=False, init=False)
 
     def __post_init__(self) -> None:
         base_url = self.base_url or get_credential("openai-compatible", "base_url") or ""
@@ -119,12 +118,23 @@ class OpenAICompatibleBackend:
         self._host_label = _host_label(base_url)
 
     def chat(self, user_message: str) -> str:
-        import json as _json
         self._cancelled.clear()
+        self._busy = True
+        try:
+            return self._chat(user_message)
+        finally:
+            self._busy = False
+
+    def _chat(self, user_message: str) -> str:
+        import json as _json
         self._messages.append({"role": "user", "content": user_message})
 
         if not self.tools_enabled:
             return self._chat_no_tools()
+        turn = tools_for_turn(self.tool_client)
+        if not turn.specs:
+            return f"{turn.note}\n\n{self._chat_no_tools()}"
+        system, tools = turn.system, to_openai_tools(turn.specs)
 
         # Best-effort tool loop. A failed request (server down, no tool
         # support, ...) becomes one clear message instead of a crash.
@@ -138,15 +148,16 @@ class OpenAICompatibleBackend:
                     model=self.model,
                     max_tokens=self.max_tokens,
                     messages=[
-                        {"role": "system", "content": _SYSTEM_PROMPT_WITH_TOOLS},
+                        {"role": "system", "content": system},
                         *self._messages,
                     ],
-                    tools=to_openai_tools(),
+                    tools=tools,
                 )
             except Exception as exc:
                 raise self._request_failed(exc) from exc
             if self._cancelled.is_set():
                 raise CancelledError()
+            self._count_tokens(resp)
 
             choice = resp.choices[0]
             msg = choice.message
@@ -179,12 +190,18 @@ class OpenAICompatibleBackend:
                 if self._cancelled.is_set():
                     raise CancelledError()
                 result = invoke_tool(
-                    tc.name, tc.arguments, self._ctx,
+                    tc.name, tc.arguments, self.tool_client,
                     self.on_tool_event, verbose=self.verbose,
                 )
                 self._messages.append(format_openai_tool_result(tc.id, result))
 
         return "[ERROR] Hit max tool-use iterations without a final response."
+
+    def _count_tokens(self, resp) -> None:
+        tokens = getattr(getattr(resp, "usage", None), "prompt_tokens", None)
+        if isinstance(tokens, int):
+            self.last_prompt_tokens = tokens
+            self.prompt_tokens_max = max(self.prompt_tokens_max, tokens)
 
     def _chat_no_tools(self) -> str:
         if self._cancelled.is_set():
@@ -195,7 +212,7 @@ class OpenAICompatibleBackend:
                 max_tokens=self.max_tokens,
                 messages=[
                     {"role": "system", "content": _SYSTEM_PROMPT_CHAT_ONLY},
-                    *self._messages,
+                    *text_only_openai(self._messages),
                 ],
                 stream=True,
             )
@@ -255,7 +272,8 @@ class OpenAICompatibleBackend:
         return RuntimeError(text)
 
     def cancel(self) -> bool:
-        was_running = self._current_stream is not None
+        """Stop the chat: close a streaming reply, stop waiting for a tool. True when a chat was running."""
+        was_running = self._busy or self._current_stream is not None
         self._cancelled.set()
         s = self._current_stream
         if s is not None:
@@ -263,13 +281,12 @@ class OpenAICompatibleBackend:
                 s.close()
             except Exception:
                 pass
+        if self.tool_client is not None:
+            self.tool_client.cancel_pending()
         return was_running
 
     def close(self) -> None:
-        try:
-            self._ctx.close()
-        except Exception:
-            pass
+        """Close the HTTP client. SCIA and the tool server are not this backend's to close."""
         try:
             self._client.close()
         except Exception:
@@ -317,19 +334,10 @@ class OpenAICompatibleBackend:
         self._messages = msgs
 
     def model_snapshot(self) -> dict:
-        empty = {k: [] for k in (
-            "materials", "sections", "nodes", "beams",
-            "supports", "load_groups", "load_cases", "loads",
-        )}
-        if not self.tools_enabled:
-            return empty
-        builder = getattr(self._ctx, "builder", None)
-        if builder is None:
-            return empty
-        try:
-            return builder.snapshot()
-        except Exception:
-            return empty
+        """The model on the tool server, for the sidebar; empty without tools."""
+        if not self.tools_enabled or self.tool_client is None:
+            return empty_snapshot()
+        return self.tool_client.snapshot()
 
 
 def build_backend(panel) -> OpenAICompatibleBackend:
@@ -341,6 +349,7 @@ def build_backend(panel) -> OpenAICompatibleBackend:
         verbose=False,
         on_tool_event=panel._on_tool_event_from_worker,
         tools_enabled=tools_enabled,
+        tool_client=panel.tool_client(),
     )
     if cur is not None:
         try:

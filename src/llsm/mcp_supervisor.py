@@ -166,6 +166,18 @@ def cleanup_stale_server(verbose: bool = False) -> bool:
     return True
 
 
+def _read_port(path: Path) -> int | None:
+    """The port the server wrote, or None while it is not there yet.
+
+    Not there yet includes Windows refusing the read while the server swaps the file in (PermissionError).
+    """
+    try:
+        raw = path.read_text(encoding="utf-8").strip()
+        return int(raw) if raw else None
+    except (OSError, ValueError):
+        return None
+
+
 def spawn(verbose: bool = False) -> McpHandle:
     """Spawn a new persistent MCP server child process.
 
@@ -230,15 +242,9 @@ def spawn(verbose: bool = False) -> McpHandle:
                 f"MCP server exited early (code={proc.returncode}); "
                 f"log tail (see {LOG_FILE}):\n{tail}"
             )
-        try:
-            raw = PORT_FILE.read_text(encoding="utf-8").strip()
-            if raw:
-                port = int(raw)
-                break
-        except FileNotFoundError:
-            pass
-        except ValueError:
-            pass
+        port = _read_port(PORT_FILE)
+        if port is not None:
+            break
         time.sleep(PORT_FILE_POLL_INTERVAL_S)
 
     if port is None:

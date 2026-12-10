@@ -23,31 +23,53 @@ def test_max_iterations_imported_by_anthropic_backend():
     assert ab.MAX_TOOL_ITERATIONS is MAX_TOOL_ITERATIONS
 
 
-def test_invoke_tool_unknown_tool_returns_error_dict():
-    res = invoke_tool("not_a_real_tool", {}, ctx=object())
+def test_invoke_tool_unknown_tool_returns_error_dict(fake_tools):
+    client = fake_tools()
+    res = invoke_tool("not_a_real_tool", {}, client)
     assert res["ok"] is False
     assert "unknown tool" in res["error"]
+    assert client.calls == []
 
 
-def test_invoke_tool_fires_callbacks_in_order():
+def test_invoke_tool_fires_callbacks_in_order(fake_tools):
     events: list = []
     def cb(phase, name, payload):
-        events.append((phase, name))
-    invoke_tool("not_a_real_tool", {}, ctx=object(), on_tool_event=cb)
-    assert events == [("start", "not_a_real_tool"), ("end", "not_a_real_tool")]
+        events.append((phase, name, payload))
+    invoke_tool("not_a_real_tool", {}, fake_tools(), on_tool_event=cb)
+    invoke_tool("new_model", {"name": "m"}, fake_tools(), on_tool_event=cb)
+    assert [e[:2] for e in events] == [("start", "not_a_real_tool"), ("end", "not_a_real_tool"),
+                                       ("start", "new_model"), ("end", "new_model")]
+    assert events[-1][2] == {"ok": True, "error": ""}
 
 
-def test_to_openai_tools_round_trip():
-    tools = to_openai_tools()
+def test_a_running_step_is_not_reported_as_a_failure(fake_tools):
+    client = fake_tools()
+    client.call = lambda name, args=None: {"ok": None, "status": "running"}
+    events = []
+    invoke_tool("new_model", {}, client, on_tool_event=lambda p, n, payload: events.append(payload))
+    assert events[-1] == {"ok": True, "error": ""}
+
+
+def test_invoke_tool_runs_through_the_client(fake_tools):
+    client = fake_tools()
+    assert invoke_tool("add_material", {"name": "C30/37"}, client) == {"ok": True}
+    assert client.calls == [("add_material", {"name": "C30/37"})]
+
+
+def test_invoke_tool_without_a_tool_server_says_so():
+    res = invoke_tool("new_model", {}, None)
+    assert res == {"ok": False, "error": "LLSM's tool server is not running"}
+
+
+def test_to_openai_tools_round_trip(server_specs):
+    tools = to_openai_tools(server_specs)
     assert isinstance(tools, list) and tools
     sample = tools[0]
     assert sample["type"] == "function"
     fn = sample["function"]
     assert {"name", "description", "parameters"} <= set(fn)
-    # All TOOL_DEFS surface
-    from llsm.llm.tools import TOOL_NAMES
     names = {t["function"]["name"] for t in tools}
-    assert names == set(TOOL_NAMES)
+    assert names == {t.name for t in server_specs}
 
 
 class _MockToolCall:

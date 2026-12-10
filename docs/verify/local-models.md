@@ -1,7 +1,42 @@
 # Local models: picked from the menu, tools on, measured
 
-Date: 2026-11-25. Machine: RTX 5000 Ada laptop GPU (16 GB), llama-server (llama.cpp, CUDA) serving
-the OpenAI-compatible API. Script: `scripts/local_model_trial.py`.
+Date: 2026-11-25, updated 2026-12-10 (v0.3.23). Machine: RTX 5000 Ada laptop GPU (16 GB), llama-server
+(llama.cpp, CUDA) serving the OpenAI-compatible API. Script: `scripts/local_model_trial.py`.
+
+## Update 2026-12-10 (v0.3.23): the local route uses Claude Code's tools
+
+A local chat no longer has a tool list of its own: it gets the 32 tools and the instructions of the MCP
+server Claude Code uses (docs/verify/tool-parity.md). So it can edit the model it built ("maak de
+overspanning 8 m"), keeps SCIA open between messages, and has the saved-model tools. Same model, server
+and day, before and after:
+
+```
+Qwen3.5-35B-A3B Q3_K_S, thinking off     built   passed   follow-up edited   largest request
+before (19 tools, short prompt)          5 / 9   2 / 9          -              8,798 tokens
+after (32 tools, server instructions)    8 / 9   8 / 9        8 / 9           15,297 tokens
+```
+
+The before-run looped on the calculation's "nothing is calculated" answer (7 of 9 hit the 40-call limit);
+on 2026-11-25 the same route passed 8 of 9, before the calculation's answer changed in v0.3.21.
+
+**Context:** the first request of a chat is now about 8,000 tokens (was 3,000), and a short chat with
+one follow-up reached 15,297. Give the server **32k context** (Ollama: the app's slider,
+`OLLAMA_CONTEXT_LENGTH`, or `num_ctx`); 16k was nearly full in the trial. On this machine 32k still fit
+on the 16 GB card with six layers on the CPU; llama-server used about 2.4 GB of RAM at start and up to
+4.2 GB with its context checkpoints (`--ctx-checkpoints N` limits how many it keeps; its effect on memory
+was not measured).
+
+**Real SCIA from a local chat (the panel, the local route):** a beam built, pushed and calculated (150 s
+with SCIA's start), then "maak de overspanning 8 m en reken opnieuw" moved one node and calculated
+again in 46 s, in the same SCIA and the same start-model copy. But in those two turns the model did not
+call the result tools and **made up the force and deflection tables** (its 18.9 mm deflection for 6 m is
+about eleven times the hand value). In a later turn it did call them and gave SCIA's numbers (96.00 kNm,
+hand 96; 6.30 mm). Do not trust numbers from a local model without the result tool calls in the
+activity rows.
+
+What the trial does now: the follow-up request, three saved-model questions (first tool only, nothing
+run), the reply's script and length, and the prompt size. It never starts SCIA or ESA_XML and never reads
+or writes a saved model (deny by default).
 
 ## Answer
 
@@ -75,8 +110,9 @@ contradict each other cost a local model the whole chat.)
 - Use the 20-30 GB class for driving SCIA. Models of 5-8 GB build wrong models.
 - Thinking off is faster (29 s vs 41 s) and steadier. llama-server: `--reasoning off`. How to
   switch it off in Ollama for a given model was not checked here.
-- Give the server a context of at least 8,000 tokens; a beam chat reached 4,884. Check what your
-  server uses by default (not checked here for Ollama).
+- Give the server a context of 32k tokens: since v0.3.23 the first request of a chat is about 8,000
+  tokens and a short chat with one follow-up reached 15,297 (it was 4,884 with the old 18 tools).
+  Check what your server uses by default (not checked here for Ollama).
 - Measure the model you plan to use before relying on it:
   `python scripts/local_model_trial.py --model qwen3-coder:30b` (Ollama's URL is the default).
 
@@ -84,9 +120,11 @@ contradict each other cost a local model the whole chat.)
 
 - Ollama itself, and the colleague's models (qwen3-coder:30b, gpt-oss:20b): no Ollama on this
   machine. The menu talks to any `/v1/models`; the fake-server tests and llama-server cover that.
-- The 32-tool set of the Claude Code route: the local route has 18 (no traffic, beddings, report,
-  edits).
-- Real SCIA push and calculation from a local chat.
+- Whether a local model uses the saved-model write tools well (beddings, traffic, report): the trial only
+  checks the first tool of a question, and the writers refuse while LLSM's own SCIA is open
+  (docs/verify/tool-parity.md, "Known and open").
+- Whether a local model reliably calls the result tools after a calculation: in the live run it did
+  not in two of three turns and made the numbers up.
 - Nine runs per setting is a small sample.
 - Gemini against the real service: an empty final turn now gives the same clear message (unit
   test with a fake client), but is not nudged to continue, because the follow-up message shape it

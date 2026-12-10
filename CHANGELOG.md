@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## v0.3.23 — Every route uses Claude Code's tools (2026-12-10)
+
+### Changed
+- **Een lokaal model (en de API-, OpenAI- en Gemini-chat) kan nu doorwerken in het model dat het bouwde.** Tot nu toe begon elk verzoek in het chatvenster met een nieuw model en sloot SCIA aan het eind; vragen als "maak de overspanning 8 m" bouwden alles opnieuw. Nu gebruiken alle routes dezelfde gereedschappen en werkinstructies als Claude Code, van dezelfde server: het model en SCIA blijven tussen de berichten bestaan, wijzigen gaat met de wijzigtools, en ook de tools voor opgeslagen modellen (beddingen, verkeer, rapport, inhoud) zijn er in elke chat. Wat er later aan Claude Code wordt toegevoegd, krijgt het lokale model vanzelf ook: er is maar één lijst. SCIA draait alleen nog in die server, nooit in het venster zelf. Elk antwoord van een tool zegt welk model er geladen is; is dat leeg of niet het model van deze chat (een hervatte of nieuwe chat), dan vragen de instructies het model het opnieuw te bouwen in plaats van het model van een andere chat te wijzigen. Gemeten op hetzelfde lokale model (Qwen3.5-35B): van 2 naar 8 van 9 geslaagde runs, en "maak de overspanning 8 m" gaf in alle 9 een goed model, in 8 daarvan als wijziging van het bestaande model. Met echte SCIA via het venster: bouwen, doorrekenen en wijzigen in hetzelfde model werkt op de lokale en de Claude Code-route, en wisselen tussen die twee houdt het model en SCIA. **Let op:** het lokale model gaf twee keer een tabel met krachten en doorbuiging zonder de resultaattools aan te roepen, dus verzonnen; vertrouw alleen getallen waarbij de stappen `get_beam_inner_forces` / `get_beam_deflection` te zien zijn. docs/verify/tool-parity.md
+- **Een lokale server heeft meer context nodig.** De vaste tekst per verzoek (alle 32 tools met hun uitleg en de volledige werkinstructies) is ongeveer drie keer zo groot als de oude lijst van 19 tools: het eerste verzoek van een chat is nu zo'n 8.000 tokens (was 3.000) en een korte chat met één vervolgvraag haalde 15.297. Geef de server 32k context; 16k was in de proef bijna vol.
+- **Stoppen (Esc) werkt in elke chat**, ook tijdens een tool die lang duurt: het venster wacht niet meer op die tool. Wat SCIA al begonnen was, kan nog afmaken.
+- **Een berekening die nog loopt, staat niet meer als mislukte stap** in de lokale, API-, OpenAI- en Gemini-chat; alleen een echte fout krijgt een kruisje, zoals al in de Claude Code-chat.
+- **De keuzes per veld staan nu ook in Claude Code's tools** (richting X/Y/Z, soort belastinggroep en -geval, duur, materiaalsoort, onderdeel van `model_contents`), met de korte uitleg per veld die alleen de andere routes hadden.
+- **Het proefscript voor lokale modellen** draait tegen dezelfde server en meet nu ook een vervolgvraag in dezelfde chat, of het eerste gereedschap bij een vraag over een opgeslagen model het juiste is, of het antwoord alleen Latijns schrift bevat, en hoe groot het verzoek werd. Het start nooit SCIA of ESA_XML en leest of schrijft geen opgeslagen model.
+
+### Fixed
+- **Het venster vindt zijn server ook als Windows het poortbestand even weigert.** Bij het opstarten leest het venster het poortnummer dat de server wegschrijft; viel dat lezen samen met het wegschrijven, dan gaf Windows "toegang geweigerd" en gaf het venster het op terwijl de server draaide, zodat elke chat zonder SCIA-gereedschap werkte. Gezien bij het testen van deze versie.
+
 ## v0.3.22 — Read what is in a saved model (2026-12-02)
 
 ### Added

@@ -10,7 +10,7 @@ Inspired by VibeModel (the Revit equivalent, internal).
 
 Every release and what it changed: [`CHANGELOG.md`](CHANGELOG.md).
 
-- ✅ **Build a model from a chat** (chat → ADM model → SCIA with a mesh): chat panel, CLI and an MCP server (33 tools in all), Claude Code / API / OpenAI / Gemini / local backends. [`docs/06-phase0-results.md`](docs/06-phase0-results.md)
+- ✅ **Build a model from a chat** (chat → ADM model → SCIA with a mesh): chat panel, CLI and an MCP server (32 tools in the panel, 33 in the legacy stdio flow), Claude Code / API / OpenAI / Gemini / local backends. Every backend uses the same server, so the same tools and instructions. [`docs/06-phase0-results.md`](docs/06-phase0-results.md)
 - ✅ **Calculate a chat-built model and read the forces back**: pushed into a copy of LLSM's start model (`llsm start-model <template.esa>`, once per computer), a saved copy is calculated by SCIA's batch program while SCIA stays open; about 30 s for a small model, 150 s for 200 members with 10 load cases. Materials take their stiffness and weight from SCIA's library by grade (C30/37, S235); a beam on a pin and rollers is held against twisting by LLSM, a real mechanism is refused. Forces and deflections per member at its ends and extremes. [`docs/verify/calc-run.md`](docs/verify/calc-run.md)
 - ✅ **Beddings on a saved model** (v0.3.6): soil layers onto the piles, a checked new file next to the model. [`docs/verify/phase1-bedding.md`](docs/verify/phase1-bedding.md)
 - ✅ **Pilot readiness** (v0.3.7): LLSM only manages the SCIA it started, `install.cmd`, `llsm diagnose`. [`docs/verify/phase2-pilot.md`](docs/verify/phase2-pilot.md)
@@ -19,7 +19,7 @@ Every release and what it changed: [`CHANGELOG.md`](CHANGELOG.md).
 - ✅ **What is in a saved model** (v0.3.22): combinations with their factor per load case, result classes, point supports, hinges, line hinges, line supports along piles and the loads per case, read from the file without SCIA. [`docs/verify/model-contents.md`](docs/verify/model-contents.md)
 - ✅ **Traffic by the toetsmodel's rules** (v0.3.13, v0.3.14): LM1 per notional lane at the plaatbruggen toetsmodel's positions, from a plain request that names the file. [`docs/verify/phase4-traffic-rules.md`](docs/verify/phase4-traffic-rules.md)
 - ✅ **Model builder fixes** (v0.3.15): a load case takes its action type from its group, duplicate names are refused. [`docs/verify/builder-rules.md`](docs/verify/builder-rules.md)
-- ✅ **Locally hosted models**: a local server's models are listed under Switch Model, a local chat has the SCIA tools on, and a 35B model builds simple beam models; 7B models do not. [`docs/verify/local-models.md`](docs/verify/local-models.md)
+- ✅ **Locally hosted models** (v0.3.19, v0.3.23): a local server's models are listed under Switch Model, a local chat has the same SCIA tools as Claude Code (it can edit the model it built and work on saved models), and a 35B model builds simple beam models; 7B models do not. [`docs/verify/local-models.md`](docs/verify/local-models.md), [`docs/verify/tool-parity.md`](docs/verify/tool-parity.md)
 
 ## Installation
 
@@ -103,9 +103,10 @@ Any server that speaks the OpenAI Chat Completions API works. No cloud, no API k
 
 Notes for local models:
 
-- **Model size matters.** Measured on simple beam models ([`docs/verify/local-models.md`](docs/verify/local-models.md)): a 35B model (Qwen3.5-35B-A3B, ~15 GB) built a model that passed every check in 17 of 18 runs, 16 of them with a final answer; a 7B model passed 1 of 9. Use the 20-30 GB class (e.g. `qwen3-coder:30b`, `gpt-oss:20b`; not measured here), preferably with thinking off, and give the server a context of at least 8,000 tokens; a beam chat reached ~4,900.
+- **Model size matters.** Measured on simple beam models ([`docs/verify/local-models.md`](docs/verify/local-models.md)): a 35B model (Qwen3.5-35B-A3B, ~15 GB) built a model that passed every check in 17 of 18 runs, 16 of them with a final answer; a 7B model passed 1 of 9. Use the 20-30 GB class (e.g. `qwen3-coder:30b`, `gpt-oss:20b`; not measured here), preferably with thinking off, and give the server a context of 32k tokens: a local chat gets the same 32 tools and instructions as Claude Code, so its first request is about 8,000 tokens and a short chat with one follow-up reached 15,297 ([`docs/verify/tool-parity.md`](docs/verify/tool-parity.md)).
 - **Measure your own model** before relying on it: `.venv\Scripts\python scripts\local_model_trial.py --model qwen3-coder:30b` (Ollama's URL is the default; `--base-url` for another server).
-- **SCIA tools are on** in a new local chat. **Tools → Enable SCIA tools for this chat** turns a chat into plain chat.
+- **SCIA tools are on** in a new local chat, and it keeps working in the model it built: "maak de overspanning 8 m" edits that model. **Tools → Enable SCIA tools for this chat** turns a chat into plain chat.
+- **Check the numbers.** In a live run a local model twice gave force and deflection tables without calling the result tools: made up. Trust numbers only when the activity rows show `get_beam_inner_forces` / `get_beam_deflection`.
 - If the menu says *server not reachable*, the server is not running at the URL you entered; *server has no models* means it runs but has nothing pulled.
 - Cloud services with OpenAI-compatible APIs (OpenRouter, Groq, …) work the same way — just use their base URL and a real API key.
 
@@ -197,7 +198,9 @@ LLSM/
 ├── install.cmd                 # venv + packages, ends with llsm diagnose
 ├── LLSM Panel.bat              # double-click launcher for the panel
 ├── src/llsm/
-│   ├── mcp_server.py           # MCP wrapper — SCIA tools exposed to Claude Code
+│   ├── mcp_server.py           # the tool server every backend uses (persistent / stdio / one-shot)
+│   ├── server_tools/           # every tool, once, per topic: build, edit, calc, saved models
+│   ├── instructions.py         # the working instructions every route gives the model
 │   ├── mcp_supervisor.py       # keeps the persistent MCP server child running
 │   ├── mcp_guard.py            # who may talk to the local MCP server (token)
 │   ├── cli.py                  # llsm: headless CLI + bedding / moving-load / report / contents / diagnose
@@ -230,9 +233,10 @@ LLSM/
 │   ├── contents/               # what is in a saved model: answers and llsm contents
 │   ├── llm/                    # backends: claude-code, api, openai, gemini,
 │   │                           # openai-compatible + credentials + tool loop
+│   │                           # + tool_client (a backend's connection to the tool server)
 │   ├── conversation/           # panel session logic, view, menu, theme
 │   └── history/                # chat history + recent models
-├── scripts/                    # vendor_toetsmodel_rules.py
+├── scripts/                    # vendor_toetsmodel_rules.py, local_model_trial.py
 ├── tests/
 │   ├── unit/                   # no SCIA needed
 │   └── live/                   # against SCIA; LLSM_LIVE=1, skip while a SCIA runs
@@ -261,7 +265,10 @@ LLSM/
 
 What was tested, and how, per phase: [`docs/verify/`](docs/verify/) (route spike, beddings, pilot, moving load, traffic rules, report, builder rules, chat formatting).
 
-## Current tool surface (33 tools)
+## Current tool surface (32 tools; 33 with `close_scia` in the legacy stdio flow)
+
+One list, defined once in `src/llsm/server_tools/` and offered by the MCP server to every backend: Claude Code, the Anthropic API, OpenAI, Gemini and local models.
+
 
 - **Model defs**: `new_model`, `add_material` (with the grade the engineer names, e.g. C30/37 or S235, from SCIA's library), `add_rectangular_section` (width x height)
 - **Geometry**: `add_node`, `add_beam`, `update_node`, `set_member_endpoints`, `set_member_cross_section`, `delete_object`
@@ -269,11 +276,11 @@ What was tested, and how, per phase: [`docs/verify/`](docs/verify/) (route spike
 - **Loads**: `add_load_group`, `add_load_case`, `add_line_load`, `set_line_load_magnitude` (a load case takes its action type from its group: Variable and Moving give a variable case with duration Short, Fire and Seismic an accidental one, Tensioning a permanent one; `action_type` and `duration` override)
 - **Query**: `model_summary`, `get_node_position`, `refresh_from_scia`
 - **Results**: `get_beam_deflection`, `get_beam_inner_forces`
-- **SCIA drive**: `launch_scia`, `push_model`, `run_analysis`, `close_scia`
+- **SCIA drive**: `launch_scia`, `push_model`, `run_analysis` (`close_scia` only in the legacy stdio flow: in the panel, the panel closes SCIA)
 - **Beddings on a saved model**: `bedding_preview`, `bedding_apply`
 - **Moving load on a saved model**: `moving_load_preview`, `moving_load_apply` (an even step, or `rule='toetsmodel'`: LM1 per notional lane at the plaatbruggen toetsmodel's positions, wheels as 0.4 × 0.4 m surface loads)
 - **Results report of a saved model**: `report_preview`, `report_write`, `report_status`
-- **What is in a saved model**: `model_contents` (read-only; also in the API and local chats)
+- **What is in a saved model**: `model_contents` (read-only)
 
 Names are unique per model: an `add_*` with a name that already exists is refused and adds nothing.
 

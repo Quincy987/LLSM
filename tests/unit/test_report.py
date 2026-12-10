@@ -423,8 +423,9 @@ def test_our_own_print_is_named_when_another_update_is_refused(monkeypatch):
 
 def test_server_instructions_name_the_report_flow():
     pytest.importorskip("mcp")
-    import llsm.mcp_server as server
-    assert "report_preview, then report_write, then report_status" in server.INSTRUCTIONS_BASE
+    from llsm.instructions import server_instructions
+    for mode in ("persistent", "stdio", "one-shot"):
+        assert "report_preview, then report_write, then report_status" in server_instructions(mode)
 
 
 def test_preview_plans_the_outputs_in_out_dir(tmp_path):
