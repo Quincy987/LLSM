@@ -10,8 +10,10 @@ Date: 2026-12-10. Branch `claude-bot/t-729` (on main 6205c69, v0.3.22). Machine:
 backends (Anthropic API, OpenAI, Gemini, local models) no longer have a tool list or a prompt of their own:
 they are clients of the server Claude Code uses (`llm/tool_client.py`), and send its 32 tools and its
 instructions. On the same model, server and day, the local route went from 2 of 9 to 8 of 9 runs passed
-(5 to 8 of 9 built correctly), every follow-up request ("maak de overspanning 8 m") edited the model instead
-of building a new one, and the trial touched no saved model and started no SCIA. The price: the first
+(5 to 8 of 9 built correctly; with thinking on 0 to 6 of 9), every follow-up request ("maak de overspanning
+8 m") left a correct model without starting a new one, and the trial touched no saved model and started no
+SCIA. The trial hosts the server in-process with the panel's own (persistent) tools and instructions, not
+the one-shot ones, so it measures what a local chat in the panel gets. The price: the first
 request of a chat grew from 3,029 to 8,018 tokens, the largest one in the trial to 15,297, so a local
 server needs a context of 32k (16k was nearly full after one request and one follow-up).
 
@@ -45,10 +47,10 @@ the result tools, so those numbers were made up (Claude Code called them every t
 
 | # | Check | Result |
 |---|---|---|
-| 1 | Unit tests | {UNIT} |
+| 1 | Unit tests | PASS: 688 passed (was 665 on main; new: tool parity, the client, the trial guard) |
 | 2 | Tool list before/after (server of v0.3.22, `tests/unit/data/tool_list_v0.3.22.json`) | PASS: same 32/33 names, every description and both instruction texts identical; schemas only gained the allow-listed choices and argument descriptions (18 arguments). The order is now per topic. |
-| 3 | Local trial before/after, same server and settings | PASS: built 5 → 8 of 9, passed 2 → 8 of 9 (stop rule: at least 4) |
-| 4 | The trial left the engineer's files alone | PASS: `Documents\LLSM demo` identical before and after (28 files: names, sizes, modified times); no SCIA or ESA_XML process; 9 saved-model questions: 1 call recorded each, 0 executed |
+| 3 | Local trial before/after, same server and settings | PASS: thinking off built 5 → 8 of 9, passed 2 → 8 of 9 (stop rule: at least 4); thinking on built 4 → 6 of 9, passed 0 → 6 of 9 (stop rule: at least 3) |
+| 4 | The trial left the engineer's files alone | PASS: `Documents\LLSM demo` identical before and after all trial runs (28 files: names, sizes, modified times); no SCIA or ESA_XML process; 18 saved-model questions: 1 call recorded each, 0 executed |
 | 5 | Real SCIA, real panel, local route: build, calculate, edit in the same model | PASS for the route: edited the same model (no new model, no new start-model copy), SCIA open after the turn, nothing left after close. **Finding:** in 2 of 3 calculating turns the local model made up the result table instead of calling the result tools |
 | 6 | The same on the Claude Code route, plus a saved-model question | PASS: 45.0 / 80.0 kNm and 1.67 / 5.25 mm from SCIA (hand 45 / 80 kNm, 1.64 / 5.17 mm); `brugdek.esa` read |
 | 7 | Switch Claude Code → local mid-session | PASS: one server, one SCIA, the model still there and read by the local chat |
@@ -107,6 +109,20 @@ after                           3 / 3     3 / 3     2 / 2
   colleague's Qwen4.
 - **Prompt size:** first request of a chat 3,029 → 8,018 tokens; the largest request 8,798 → 15,297 (a
   continuous beam with its follow-up). At `-c 16384` that is nearly full; a longer chat would not fit.
+
+**Thinking on** (`--reasoning on`, `-c 32768`, same day; `before_main_think.json`, `after_think.json`):
+
+```
+                    built   passed   median s   follow-up ok   edited   first tool right   largest request
+before (main)       4 / 9   0 / 9       84           -            -            -                  -
+after (this build)  6 / 9   6 / 9       66         8 / 9        6 / 9        9 / 9            16,918 tokens
+```
+
+Before, five of nine runs stopped without an answer (the model wrote its next step inside its reasoning
+and fell silent) and three hit the 40-call limit. After, three hit the limit, looping on the stubbed
+calculation; in three follow-ups the model built the model again with `new_model` instead of editing it.
+Every saved-model question got the right first tool. Thinking off stays the advice (8 of 9 against 6 of 9,
+and faster).
 
 ### 4. What the trial runs
 
@@ -197,8 +213,7 @@ fails on the old client).
   route now has it too. Read from the code, not tried live here; its own round with real SCIA.
 - **Values the engineer did not give** (the colleague's model took wind loads "from the code" unasked): no
   rule yet that the model states them as assumptions.
-- **A reasoning setting for local models:** not added; thinking was off in every run here.
-- **Thinking on** was not measured in this round (only off).
+- **A reasoning setting for local models:** not added; the runs above set thinking on or off on the server.
 - **Trimmed tool descriptions, a model per chat on the server, a trimmed message history, one shared chat
   loop:** not done. All chats share the server's one model, as on the Claude Code route.
 - **The standards check (branch `claude-bot/t-604`)** is not merged here. When it lands, its tool goes in a
