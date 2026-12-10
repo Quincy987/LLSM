@@ -15,7 +15,11 @@ of building a new one, and the trial touched no saved model and started no SCIA.
 request of a chat grew from 3,029 to 8,018 tokens, the largest one in the trial to 15,297, so a local
 server needs a context of 32k (16k was nearly full after one request and one follow-up).
 
-{LIVE_SUMMARY}
+**With real SCIA through the real panel, both routes work the same way:** build, push, calculate, then
+"maak de overspanning 8 m" edits the same model in the same SCIA, which stays open; a switch from Claude
+Code to a local model keeps one server, one SCIA and the model; Esc, a server stopped by hand and Restart
+behave. **One finding to act on:** the local model twice gave force and deflection tables without calling
+the result tools, so those numbers were made up (Claude Code called them every time).
 
 ## What changed
 
@@ -45,7 +49,11 @@ server needs a context of 32k (16k was nearly full after one request and one fol
 | 2 | Tool list before/after (server of v0.3.22, `tests/unit/data/tool_list_v0.3.22.json`) | PASS: same 32/33 names, every description and both instruction texts identical; schemas only gained the allow-listed choices and argument descriptions (18 arguments). The order is now per topic. |
 | 3 | Local trial before/after, same server and settings | PASS: built 5 → 8 of 9, passed 2 → 8 of 9 (stop rule: at least 4) |
 | 4 | The trial left the engineer's files alone | PASS: `Documents\LLSM demo` identical before and after (28 files: names, sizes, modified times); no SCIA or ESA_XML process; 9 saved-model questions: 1 call recorded each, 0 executed |
-{LIVE_ROWS}
+| 5 | Real SCIA, real panel, local route: build, calculate, edit in the same model | PASS for the route: edited the same model (no new model, no new start-model copy), SCIA open after the turn, nothing left after close. **Finding:** in 2 of 3 calculating turns the local model made up the result table instead of calling the result tools |
+| 6 | The same on the Claude Code route, plus a saved-model question | PASS: 45.0 / 80.0 kNm and 1.67 / 5.25 mm from SCIA (hand 45 / 80 kNm, 1.64 / 5.17 mm); `brugdek.esa` read |
+| 7 | Switch Claude Code → local mid-session | PASS: one server, one SCIA, the model still there and read by the local chat |
+| 8 | Server stopped by hand, Restart, Esc during a long tool call | PASS after a fix in this build (see 8): 6.4 s to a clear message, Restart gives 32 tools, Esc frees the chat in 0.5 s |
+| 9 | Anthropic API, OpenAI, Gemini | Unit tests with fake clients only: no Anthropic API key is configured on this machine, and OpenAI and Gemini were not called live (as planned) |
 
 ### 2. Tool list before and after
 
@@ -113,7 +121,73 @@ lookup all patched to fail: none was reached.
 In the after-run two calls were refused as designed: `model_contents` during a portal frame (refused, the
 model carried on) and `refresh_from_scia` (answered by the guard).
 
-{LIVE_SECTIONS}
+### 5. Real SCIA through the real panel, local route
+
+The real panel (`llsm.panel.LlsmPanel`, backend openai-compatible, the 35B model at `-c 32768`), its real
+HTTP tool server running this branch's code, real SCIA 24 and the owner's start model; an isolated home
+folder so the owner's chats were not touched. Script: `t729\panel_e2e.py local`. SCIA said at start that
+the Professional Edition was taken by colleagues; that notice was answered with Return
+(`LLSM_ANSWER_LICENCE_NOTICES=1`, as in docs/verify/calc-run.md). SCIA's licence selection file
+(`UserSelection.json`) was unchanged afterwards (same checksum and time). The first attempt without that
+setting stopped at the notice: LLSM said so and kept the model, as designed.
+
+| Turn (natural Dutch) | Tool calls | Result |
+|---|---|---|
+| "Maak een betonnen ligger C30/37 van 6 m op twee steunpunten ... Reken hem door en geef het grootste moment en de doorbuiging." | 11 builds, `launch_scia`, `push_model`, `run_analysis`: all ok | 150 s; SCIA running (4 processes), one start-model copy. **No result tool called**: the answer's table was made up (45 kNm happens to be the hand value; 18.9 mm deflection is not, hand ~1.6 mm) |
+| "Maak de overspanning 8 m en reken opnieuw." | `update_node` (B to 8000 mm), `run_analysis` | 46 s; **the same model edited**: no `new_model`, no `push_model`, the same start-model copy, the same SCIA processes still open after the turn. Again **no result tool**: a made-up table |
+| "Verander de belasting naar 12 kN/m en reken het opnieuw door." + Esc 3 s into `run_analysis` | `set_line_load_magnitude`, `run_analysis` stopped | the chat was free **0.5 s** after Esc: "chat cancelled; SCIA state may be partial", then "CancelledError" |
+| server process tree killed by hand, then "Wat zit er nu in het model?" | `model_summary` | **6.4 s**: "LLSM's tool server is not reachable (the connection was lost during model_summary). Restart it with Tools > Restart MCP server ..."; the model passed that on. No crash. (Before the fix in this build the same call hung until the panel's watchdog restarted the server: 134 s.) |
+| Tools > Restart MCP server, then the same question | `model_summary` (empty), then a full rebuild, `launch_scia`, `push_model`, `run_analysis`, `get_beam_inner_forces`, `get_beam_deflection` | the restarted server had 32 tools; the model saw the empty model and rebuilt it (8 m, 12 kN/m); this time with SCIA's numbers: **96.00 kNm** (hand 12 x 8² / 8 = 96) and **6.30 mm** (hand 6.2 mm without shear) |
+| panel closed | | no SCIA, ESA_XML or tool-server process left |
+
+**Made-up results.** The calculation's answer holds no forces; the model has to call the result tools.
+This local model skipped them in two of three turns and wrote plausible-looking tables anyway. The
+plumbing is the same for every route (Claude Code called them every time, below); the route offers the
+tools and the instructions. Not fixed here: a sentence in `run_analysis`'s answer ("the numbers come only
+from get_beam_inner_forces / get_beam_deflection") would change what Claude Code is told and needs its
+own check on both routes.
+
+### 6. The same on the Claude Code route
+
+The real panel on claude-code (Sonnet), the same server code, real SCIA. Script: `t729\panel_e2e.py
+claude` (second try; the first could not find `brugdek.esa` because the test's isolated home folder
+hid `~\Documents` from the server, and its local turn hit the model server while it was still loading).
+
+| Turn | Tool calls | Result |
+|---|---|---|
+| the same beam request | 11 builds, `launch_scia`, `push_model`, `run_analysis`, `get_beam_inner_forces`, `get_beam_deflection` | 116 s; **45.0 kNm** (hand 45) and **1.67 mm** (hand 1.64 without shear); says the stability hold in one sentence |
+| "Maak de overspanning 8 m en reken opnieuw." | `update_node`, `run_analysis`, both result tools | 39 s; **80.0 kNm** (hand 80), **5.25 mm** (hand 5.17); the same SCIA and start-model copy |
+| "Welke combinaties zitten er in brugdek.esa?" | `model_contents` (combinations: refused, the file has none), `model_contents` (overview) | 12 s; "geen combinaties", 1 load case, 3 empty result classes, read from `Documents\LLSM demo\brugdek.esa` without SCIA. Correct for the demo deck |
+
+No regression found: every number came from SCIA through the result tools, and the edit used the edit
+tools, as before. The first try additionally had one `launch_scia` that hit the 3-minute HubServer limit
+(the licence check, known from docs/verify/calc-run.md) and worked on the second call.
+
+### 7. Switch from Claude Code to a local model mid-session
+
+Right after those turns: File → Switch Model → the local model (a new chat, as always on a provider
+switch).
+
+- Before and after the switch: **one tool server** (the same process), **one SCIA** (the same four
+  processes), and **the same model** (2 nodes, 8 m, pinned + roller, −10 kN/m), read through the new
+  local backend's connection.
+- In the new local chat, "Hoe lang is de ligger nu, en welke belasting staat erop?": `model_summary`,
+  `get_node_position` x2, one wrong `model_contents` (it passed the model's name as a file; refused),
+  `get_beam_inner_forces` on Claude's calculation → "8000 mm, 10 kN/m naar beneden". Right, in 22 s.
+- Panel closed: no SCIA and no tool server left (4.2 s).
+
+### 8. Server stopped, Restart, Esc
+
+See the last four rows of the table under 5: Esc frees the chat in 0.5 s during a calculation, a server
+killed by hand is reported within 6.4 s, Tools → Restart MCP server brings up a server with all 32 tools
+and the next message works, and closing the panel leaves nothing behind.
+
+**Found and fixed during this check:** the MCP library's HTTP transport never fails a request whose
+server went away, so the first try's call waited until the panel's watchdog restarted the server
+(134 s). `ToolClient.call` now checks while it waits that its connection is open and the server's port
+answers, and ends the call with "not reachable" (unit test `test_a_server_that_dies_during_a_call_is_said_within_seconds`
+fails on the old client).
+
 
 ## Known and open
 
@@ -130,5 +204,5 @@ model carried on) and `refresh_from_scia` (answered by the guard).
 - **The standards check (branch `claude-bot/t-604`)** is not merged here. When it lands, its tool goes in a
   topic module under `src/llsm/server_tools/`; the trial's guard refuses it until it is put on a list.
 - **OpenAI and Gemini** are covered by unit tests with fake clients only (tools sent, empty turns, the
-  Gemini schema conversion); not run against the real services. {API_NOTE}
+  Gemini schema conversion); not run against the real services. The Anthropic API route was not run live either: no key is configured here.
 - The local model's answers are longer than the answer rules allow (6 to 15 lines against 5).

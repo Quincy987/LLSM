@@ -103,9 +103,10 @@ Any server that speaks the OpenAI Chat Completions API works. No cloud, no API k
 
 Notes for local models:
 
-- **Model size matters.** Measured on simple beam models ([`docs/verify/local-models.md`](docs/verify/local-models.md)): a 35B model (Qwen3.5-35B-A3B, ~15 GB) built a model that passed every check in 17 of 18 runs, 16 of them with a final answer; a 7B model passed 1 of 9. Use the 20-30 GB class (e.g. `qwen3-coder:30b`, `gpt-oss:20b`; not measured here), preferably with thinking off, and give the server a context of at least 8,000 tokens; a beam chat reached ~4,900.
+- **Model size matters.** Measured on simple beam models ([`docs/verify/local-models.md`](docs/verify/local-models.md)): a 35B model (Qwen3.5-35B-A3B, ~15 GB) built a model that passed every check in 17 of 18 runs, 16 of them with a final answer; a 7B model passed 1 of 9. Use the 20-30 GB class (e.g. `qwen3-coder:30b`, `gpt-oss:20b`; not measured here), preferably with thinking off, and give the server a context of 32k tokens: a local chat gets the same 32 tools and instructions as Claude Code, so its first request is about 8,000 tokens and a short chat with one follow-up reached 15,297 ([`docs/verify/tool-parity.md`](docs/verify/tool-parity.md)).
 - **Measure your own model** before relying on it: `.venv\Scripts\python scripts\local_model_trial.py --model qwen3-coder:30b` (Ollama's URL is the default; `--base-url` for another server).
-- **SCIA tools are on** in a new local chat. **Tools → Enable SCIA tools for this chat** turns a chat into plain chat.
+- **SCIA tools are on** in a new local chat, and it keeps working in the model it built: "maak de overspanning 8 m" edits that model. **Tools → Enable SCIA tools for this chat** turns a chat into plain chat.
+- **Check the numbers.** In a live run a local model twice gave force and deflection tables without calling the result tools: made up. Trust numbers only when the activity rows show `get_beam_inner_forces` / `get_beam_deflection`.
 - If the menu says *server not reachable*, the server is not running at the URL you entered; *server has no models* means it runs but has nothing pulled.
 - Cloud services with OpenAI-compatible APIs (OpenRouter, Groq, …) work the same way — just use their base URL and a real API key.
 
