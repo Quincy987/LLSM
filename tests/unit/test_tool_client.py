@@ -94,6 +94,7 @@ def test_a_server_that_is_not_there_is_a_clear_message():
             client.tools()
         out = client.call("new_model", {"name": "m"})
         assert out["ok"] is False and "not reachable" in out["error"] and "Restart MCP server" in out["error"]
+        assert "ExceptionGroup" not in out["error"] and "TaskGroup" not in out["error"], out["error"]
         assert client.snapshot() == empty_snapshot()
         turn = tools_for_turn(client)
         assert turn.specs == [] and turn.system == "" and turn.note.startswith(NO_TOOLS_NOTE.split("{")[0])

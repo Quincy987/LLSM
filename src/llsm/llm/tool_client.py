@@ -86,6 +86,13 @@ def normalise_schema(schema: dict) -> dict:
     return walk(copy.deepcopy(schema or {"type": "object", "properties": {}}))
 
 
+def _cause(exc: BaseException) -> str:
+    """The error an engineer can read: anyio wraps a refused connection in task-group exceptions."""
+    while isinstance(exc, BaseExceptionGroup) and exc.exceptions:
+        exc = exc.exceptions[0]
+    return f"{type(exc).__name__}: {exc}"
+
+
 def _result_dict(result) -> dict:
     """An MCP CallToolResult as the tool's own dict."""
     texts = [getattr(c, "text", "") for c in (result.content or []) if getattr(c, "type", "") == "text"]
@@ -262,7 +269,7 @@ class ToolClient:
                 raise ToolServerUnavailable(f"no answer from {self.label} within {CONNECT_TIMEOUT_S:.0f} s") from None
             except Exception as exc:
                 self._drop()
-                raise ToolServerUnavailable(f"{type(exc).__name__}: {exc}") from exc
+                raise ToolServerUnavailable(_cause(exc)) from exc
             self._instructions, self._tools = instructions, specs
             return self._session
 
@@ -330,7 +337,7 @@ class ToolClient:
         except ToolServerUnavailable as exc:
             return {"ok": False, "error": UNREACHABLE.format(detail=exc)}
         except Exception as exc:  # the client was closed between the two steps
-            return {"ok": False, "error": UNREACHABLE.format(detail=f"{type(exc).__name__}: {exc}")}
+            return {"ok": False, "error": UNREACHABLE.format(detail=_cause(exc))}
         with self._pending_lock:
             self._pending.add(fut)
         try:
@@ -361,7 +368,7 @@ class ToolClient:
             if isinstance(exc, McpError):  # the server answered with an error (e.g. its own time-out)
                 return {"ok": False, "error": str(exc)}
             self._drop_if(hold)
-            return {"ok": False, "error": UNREACHABLE.format(detail=f"{type(exc).__name__}: {exc}")}
+            return {"ok": False, "error": UNREACHABLE.format(detail=_cause(exc))}
         finally:
             with self._pending_lock:
                 self._pending.discard(fut)
