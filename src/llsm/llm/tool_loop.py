@@ -10,6 +10,7 @@ Owns:
     `to_openai_tools(specs)`, `to_anthropic_tools(specs)`, `to_gemini_tools(specs)`,
     `extract_openai_tool_calls(message)`, `extract_gemini_tool_calls(response)`,
     `format_openai_tool_result(...)`, `format_gemini_tool_result(...)`.
+- `text_only_openai/anthropic/gemini(messages)`: the history of a turn without tools, text only.
   These import their SDK types lazily (inside the function) so importing tool_loop.py stays SDK-free at
   module load — same discipline as `providers.py` (CR-1).
 
@@ -209,7 +210,7 @@ def invoke_tool(
         result = {"ok": False, "error": f"{type(e).__name__}: {e}"}
     if not isinstance(result, dict):
         result = {"ok": True, "result": result}
-    ok = bool(result.get("ok", True))
+    ok = result.get("ok") is not False  # a calculation still running answers ok null: not a failure
     error = str(result.get("error") or "") if not ok else ""
     _emit("end", {"ok": ok, "error": error})
     return result

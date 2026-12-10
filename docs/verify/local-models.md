@@ -23,7 +23,8 @@ on 2026-11-25 the same route passed 8 of 9, before the calculation's answer chan
 one follow-up reached 15,297. Give the server **32k context** (Ollama: the app's slider,
 `OLLAMA_CONTEXT_LENGTH`, or `num_ctx`); 16k was nearly full in the trial. On this machine 32k still fit
 on the 16 GB card with six layers on the CPU; llama-server used about 2.4 GB of RAM at start and up to
-4.2 GB with its context checkpoints (`--ctx-checkpoints 4` keeps that lower; not measured).
+4.2 GB with its context checkpoints (`--ctx-checkpoints N` limits how many it keeps; its effect on memory
+was not measured).
 
 **Real SCIA from a local chat (the panel, the local route):** a beam built, pushed and calculated (150 s
 with SCIA's start), then "maak de overspanning 8 m en reken opnieuw" moved one node and calculated

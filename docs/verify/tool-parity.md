@@ -12,10 +12,11 @@ they are clients of the server Claude Code uses (`llm/tool_client.py`), and send
 instructions. On the same model, server and day, the local route went from 2 of 9 to 8 of 9 runs passed
 (5 to 8 of 9 built correctly; with thinking on 0 to 6 of 9), the follow-up request ("maak de overspanning
 8 m") left a correct model in 9 of 9 and was a real edit (edit tools only) in 8 of 9, and the trial touched
-no saved model and started no SCIA. The trial hosts the server in-process with the panel's own (persistent) tools and instructions, not
-the one-shot ones, so it measures what a local chat in the panel gets. The price: the first
-request of a chat grew from 3,029 to 8,018 tokens, the largest one in the trial to 15,297, so a local
-server needs a context of 32k (16k was nearly full after one request and one follow-up).
+no saved model and started no SCIA. The trial hosts the server in-process with the panel's own
+(persistent) tools and instructions, not the one-shot ones, so it measures what a local chat in the panel
+gets. The price: the first request of a chat grew from 3,029 to 8,018 tokens, the largest one in the
+trial to 15,297, so a local server needs a context of 32k (16k was nearly full after one request and one
+follow-up).
 
 **With real SCIA through the real panel, both routes work the same way:** build, push, calculate, then
 "maak de overspanning 8 m" edits the same model in the same SCIA, which stays open; a switch from Claude
@@ -43,6 +44,8 @@ the result tools, so those numbers were made up (Claude Code called them every t
 - `llm/tools.py` (the second list, 19 tools) is gone; `tool_loop` converts the server's list per provider
   (Gemini gets the JSON schema as is, `parameters_json_schema`).
 - Esc works in every chat during a long tool call (the API backend had no cancel at all).
+- In the chat-window routes a calculation that is still running (`ok: null`) no longer shows as a failed
+  step in the activity rows; only `ok: false` does, as on the Claude Code route.
 - A turn without tools (tools off, or the server gone) sends only the conversation's text: Anthropic
   refuses earlier tool blocks in a request without tool definitions, and Gemini function calls likewise
   (unit tests with fake clients; `tests/unit/test_turn_without_tools.py`).
@@ -51,7 +54,7 @@ the result tools, so those numbers were made up (Claude Code called them every t
 
 | # | Check | Result |
 |---|---|---|
-| 1 | Unit tests | PASS: 696 passed (was 665 on main; new: tool parity, the client, the trial guard, turns without tools) |
+| 1 | Unit tests | PASS: 697 passed (was 665 on main; new: tool parity, the client, the trial guard, turns without tools) |
 | 2 | Tool list before/after (server of v0.3.22, `tests/unit/data/tool_list_v0.3.22.json`) | PASS: same 32/33 names, every description and both instruction texts identical; schemas only gained the allow-listed choices and argument descriptions (18 arguments). The order is now per topic. |
 | 3 | Local trial before/after, same server and settings | PASS: thinking off built 5 → 8 of 9, passed 2 → 8 of 9 (stop rule: at least 4); thinking on built 4 → 6 of 9, passed 0 → 6 of 9 (stop rule: at least 3) |
 | 4 | The trial left the engineer's files alone | PASS: `Documents\LLSM demo` identical before and after all trial runs (28 files: names, sizes, modified times); no SCIA or ESA_XML process; 18 saved-model questions: 1 call recorded each, 0 executed |
@@ -142,8 +145,10 @@ tool call: it is recorded, not run. `LLSM_MODEL_DIRS` points at an empty folder 
 test drives every server tool through the guard with ESA_XML, the report job, SCIA's launch and the model
 lookup all patched to fail: none was reached.
 
-In the after-run two calls were refused as designed: `model_contents` during a portal frame (refused, the
-model carried on) and `refresh_from_scia` (answered by the guard).
+In the after-run (thinking off) the guard stopped two kinds of calls, in four of the nine runs, as
+designed: `model_contents` once, during a portal frame (refused; the model carried on), and
+`refresh_from_scia` three times (answered by the guard). A tool added to the server later is refused by
+the guard, and the guard's unit test fails until the tool is put on one of its lists on purpose.
 
 ### 5. Real SCIA through the real panel, local route
 
@@ -181,7 +186,7 @@ hid `~\Documents` from the server, and its local turn hit the model server while
 |---|---|---|
 | the same beam request | 11 builds, `launch_scia`, `push_model`, `run_analysis`, `get_beam_inner_forces`, `get_beam_deflection` | 116 s; **45.0 kNm** (hand 45) and **1.67 mm** (hand 1.64 without shear); says the stability hold in one sentence |
 | "Maak de overspanning 8 m en reken opnieuw." | `update_node`, `run_analysis`, both result tools | 39 s; **80.0 kNm** (hand 80), **5.25 mm** (hand 5.17); the same SCIA and start-model copy |
-| "Welke combinaties zitten er in brugdek.esa?" | `model_contents` (combinations: refused, the file has none), `model_contents` (overview) | 12 s; "geen combinaties", 1 load case, 3 empty result classes, read from `Documents\LLSM demo\brugdek.esa` without SCIA. Correct for the demo deck |
+| "Welke combinaties zitten er in brugdek.esa?" | `model_contents` (combinations: ok false, "no combination matches", the file has none), `model_contents` (overview) | 12 s; "geen combinaties", 1 load case, 3 empty result classes, read from `Documents\LLSM demo\brugdek.esa` without SCIA. Correct for the demo deck |
 
 No regression found: every number came from SCIA through the result tools, and the edit used the edit
 tools, as before. The first try additionally had one `launch_scia` that hit the 3-minute HubServer limit
@@ -227,5 +232,6 @@ fails on the old client).
 - **The standards check (branch `claude-bot/t-604`)** is not merged here. When it lands, its tool goes in a
   topic module under `src/llsm/server_tools/`; the trial's guard refuses it until it is put on a list.
 - **OpenAI and Gemini** are covered by unit tests with fake clients only (tools sent, empty turns, the
-  Gemini schema conversion); not run against the real services. The Anthropic API route was not run live either: no key is configured here.
+  Gemini schema conversion); not run against the real services. The Anthropic API route was not run
+  live either: no key is configured here.
 - The local model's answers are longer than the answer rules allow (6 to 15 lines against 5).

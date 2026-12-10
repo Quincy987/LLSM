@@ -54,20 +54,26 @@ def listings():
 
 def test_the_lifecycles_differ_only_in_close_scia(listings):
     persistent = set(listings["persistent"]["tools"])
-    assert len(persistent) == 32
+    assert "close_scia" not in persistent
     assert set(listings["stdio"]["tools"]) == persistent | {"close_scia"}
     assert set(listings["one-shot"]["tools"]) == persistent
 
 
 def test_the_split_changed_nothing_but_the_added_choices(listings):
-    """Against the server of v0.3.22: same tools, same descriptions, same instructions, schemas only gained."""
+    """Against the server of v0.3.22: every tool still there with the same description, schemas only gained.
+
+    New tools may be added. A changed description or instruction text fails here: if that was on purpose,
+    re-check the recorded demos it affects and write a new baseline.
+    """
     before = json.loads(BASELINE.read_text(encoding="utf-8"))
     for mode in ("persistent", "stdio"):
         old = {t["name"]: t for t in before[mode]["tools"]}
         new = listings[mode]["tools"]
-        assert set(new) == set(old)
-        assert listings[mode]["instructions"] == before[mode]["instructions"]
-        for name, tool in new.items():
+        assert set(old) <= set(new), f"tools of v0.3.22 no longer offered: {sorted(set(old) - set(new))}"
+        assert listings[mode]["instructions"] == before[mode]["instructions"], \
+            "the server's instructions changed since v0.3.22 (see this test's docstring)"
+        for name in old:
+            tool = new[name]
             assert tool["description"] == old[name]["description"], name
             old_schema, new_schema = old[name]["inputSchema"], tool["inputSchema"]
             assert {k: v for k, v in new_schema.items() if k != "properties"} == \

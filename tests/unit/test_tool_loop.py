@@ -42,6 +42,14 @@ def test_invoke_tool_fires_callbacks_in_order(fake_tools):
     assert events[-1][2] == {"ok": True, "error": ""}
 
 
+def test_a_running_step_is_not_reported_as_a_failure(fake_tools):
+    client = fake_tools()
+    client.call = lambda name, args=None: {"ok": None, "status": "running"}
+    events = []
+    invoke_tool("new_model", {}, client, on_tool_event=lambda p, n, payload: events.append(payload))
+    assert events[-1] == {"ok": True, "error": ""}
+
+
 def test_invoke_tool_runs_through_the_client(fake_tools):
     client = fake_tools()
     assert invoke_tool("add_material", {"name": "C30/37"}, client) == {"ok": True}

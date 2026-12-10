@@ -66,7 +66,9 @@ def test_an_in_process_server_runs_the_tools_on_its_own_model(monkeypatch):
     from llsm.scia import tools as scia_tools
     monkeypatch.setattr(scia_tools, "model_summary", lambda ctx: {"ok": True, "items": 0, "names": []})
     with ToolClient.in_process("persistent") as client:
-        assert len(client.tools()) == 32
+        names = client.tool_names()
+        assert {"new_model", "update_node", "run_analysis", "model_contents"} <= names
+        assert "close_scia" not in names
         assert "PERSISTENT session" in client.instructions
         out = client.call("model_summary", {})
         assert out["ok"] is True and out["state"] == {"model": None, "counts": {"items": 0}, "scia": "not launched"}
