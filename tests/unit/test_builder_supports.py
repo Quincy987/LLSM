@@ -129,10 +129,10 @@ def test_the_material_tool_says_when_there_is_no_grade():
     assert out["grade"] == "C30/37" and "warning" not in out
 
 
-def test_both_tool_registries_offer_the_grade():
-    from llsm.llm.tools import TOOL_DEFS
-    defs = {d["name"]: d["input_schema"]["properties"] for d in TOOL_DEFS}
-    assert {"name", "grade", "kind"} == set(defs["add_material"])
-    from pathlib import Path
-    src = (Path(__file__).resolve().parents[2] / "src" / "llsm" / "mcp_server.py").read_text(encoding="utf-8")
-    assert "def add_material(name: str, grade: str | None = None, kind: str | None = None)" in src
+def test_the_material_tool_offers_the_grade(server_specs):
+    defs = {t.name: t.input_schema for t in server_specs}
+    props = defs["add_material"]["properties"]
+    assert {"name", "grade", "kind"} == set(props)
+    assert defs["add_material"]["required"] == ["name"]
+    assert "C30/37" in props["grade"]["description"]
+    assert props["kind"]["enum"] == ["Steel", "Concrete", "Timber", "Aluminium"]

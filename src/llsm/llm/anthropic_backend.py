@@ -1,9 +1,9 @@
 """Anthropic chat backend with tool-use loop.
 
 Runs the classic agentic loop:
-  1. send user message + tool defs
-  2. if stop_reason == tool_use: execute each tool call by dispatching to
-     llsm.scia.tools functions, append tool_result blocks, loop
+  1. send user message + the tool server's tools
+  2. if stop_reason == tool_use: run each tool call on LLSM's tool server (`tool_client`, the same server
+     Claude Code uses), append tool_result blocks, loop
   3. else: return to user
 
 Keeps conversation history in memory across turns within one session.
@@ -11,15 +11,16 @@ Keeps conversation history in memory across turns within one session.
 from __future__ import annotations
 import os
 import json
+import threading
 from dataclasses import dataclass, field
 from typing import Any
 
 from anthropic import Anthropic
 
-from ..answer_rules import ANSWER_RULES
-from ..scia.tools import LlsmContext
-from .tools import TOOL_DEFS
-from .tool_loop import MAX_TOOL_ITERATIONS, invoke_tool
+from ..instructions import chat_system_prompt
+from .base import CancelledError
+from .tool_client import empty_snapshot
+from .tool_loop import MAX_TOOL_ITERATIONS, invoke_tool, to_anthropic_tools, tools_for_turn
 
 
 DEFAULT_MODEL = "claude-sonnet-4-5-20250929"
@@ -39,30 +40,11 @@ def available_models():
         ModelRef("api", "claude-haiku-4-5-20251001",  display_name="Haiku 4.5"),
     ]
 
-SYSTEM_PROMPT = """You are LLSM, an AI assistant that drives SCIA Engineer (a structural engineering FEM program) to create and analyse structural models from natural-language requests by structural engineers.
 
-You have tools to build models in memory (materials, cross-sections, nodes, beams, supports, load cases, loads) and to drive SCIA (launch, push the model, run analysis). For questions about what is in a SAVED model (.esa) the engineer made (its combinations and factors, result classes, supports, hinges, loads per case) use `model_contents` with the file name: it reads the file, needs no SCIA and writes nothing.
-
-### Workflow
-
-1. ALWAYS start with `new_model(name=...)` to initialize a fresh model.
-2. Build defs in dependency order: material -> cross-section -> nodes -> beams -> supports -> load group -> load case -> loads.
-3. ONLY after the model is complete: `launch_scia`, then `push_model`, then `run_analysis`.
-4. ALWAYS call `close_scia` at the end — even on errors — so SCIA processes are cleaned up.
-5. If a tool call fails, read the error and decide whether to retry with different args or report it. Never silently ignore errors.
-
-### Units & conventions
-
-- Lengths and coordinates in mm; line loads in kN/m. Mention the final units in your reply to the user.
-- Global axes: X and Y horizontal, Z vertical (up positive). Gravity-like (downward) uniform loads use direction='Z' with a NEGATIVE magnitude.
-
-### Naming
-
-Give every object a concrete, descriptive short name ('col_left', 'rafter', 'base_L', 'perm_dead') — never 'obj1', 'tmp', 'x'.
-
-### Response style
-
-After the workflow, say what's in the model and whether analysis succeeded. """ + ANSWER_RULES + "\n"
+_SYSTEM_PROMPT_CHAT_ONLY = (
+    "You are LLSM, an AI assistant for structural engineers using SCIA Engineer. "
+    "In this conversation you cannot drive SCIA directly. Answer the user's questions clearly and concisely."
+)
 
 
 @dataclass
@@ -77,10 +59,13 @@ class AnthropicBackend:
     # phase=="end":   payload is {"ok": bool, "error": str}.
     # Runs synchronously on whatever thread the tool loop runs on.
     on_tool_event: Any = None
+    # LLSM's tool server (llm.tool_client.ToolClient). Owned by whoever made it: close() leaves it open.
+    tool_client: Any = None
 
     _client: Anthropic = field(init=False)
     _messages: list[dict] = field(default_factory=list, init=False)
-    _ctx: LlsmContext = field(default_factory=LlsmContext, init=False)
+    _cancelled: threading.Event = field(default_factory=threading.Event, init=False)
+    _busy: bool = field(default=False, init=False)
 
     def __post_init__(self) -> None:
         key = self.api_key or os.environ.get("ANTHROPIC_API_KEY")
@@ -94,15 +79,32 @@ class AnthropicBackend:
 
     def chat(self, user_message: str) -> str:
         """Run one user-turn through the agentic tool loop."""
+        self._cancelled.clear()
+        self._busy = True
+        try:
+            return self._chat(user_message)
+        finally:
+            self._busy = False
+
+    def _chat(self, user_message: str) -> str:
         self._messages.append({"role": "user", "content": user_message})
+        specs, note = tools_for_turn(self.tool_client)
+        if not specs:
+            return f"{note}\n\n{self._chat_no_tools()}"
+        system = chat_system_prompt(self.tool_client.instructions)
+        tools = to_anthropic_tools(specs)
         for iteration in range(MAX_TOOL_ITERATIONS):
+            if self._cancelled.is_set():
+                raise CancelledError()
             response = self._client.messages.create(
                 model=self.model,
                 max_tokens=self.max_tokens,
-                system=SYSTEM_PROMPT,
-                tools=TOOL_DEFS,
+                system=system,
+                tools=tools,
                 messages=self._messages,
             )
+            if self._cancelled.is_set():
+                raise CancelledError()
             assistant_blocks = response.content
             self._messages.append({"role": "assistant", "content": assistant_blocks})
 
@@ -114,9 +116,11 @@ class AnthropicBackend:
             for block in assistant_blocks:
                 if block.type != "tool_use":
                     continue
+                if self._cancelled.is_set():
+                    raise CancelledError()
                 result = invoke_tool(
                     block.name, block.input,
-                    self._ctx, self.on_tool_event, verbose=self.verbose,
+                    self.tool_client, self.on_tool_event, verbose=self.verbose,
                 )
                 if self.verbose:
                     print(f"  -> {result}")
@@ -129,17 +133,28 @@ class AnthropicBackend:
 
         return "[ERROR] Hit max tool-use iterations without a final response."
 
+    def _chat_no_tools(self) -> str:
+        response = self._client.messages.create(
+            model=self.model, max_tokens=self.max_tokens,
+            system=_SYSTEM_PROMPT_CHAT_ONLY, messages=self._messages,
+        )
+        text = self._extract_text(response.content)
+        self._messages.append({"role": "assistant", "content": text or "(no answer)"})
+        return text
+
     def close(self) -> None:
-        self._ctx.close()
+        """Nothing of its own to close: SCIA and the tool server are not this backend's."""
 
     def cancel(self) -> bool:
-        """Hook for the panel's Cancel button — no-op for the API backend.
+        """Stop the chat at the next step and stop waiting for a tool. True when a chat was running.
 
-        The API backend runs synchronously inside chat(); there is no
-        separate process to kill. Returning False matches ClaudeCodeBackend's
-        contract for "nothing was running".
+        A request already sent to the API is not aborted; its answer is dropped.
         """
-        return False
+        was_running = self._busy
+        self._cancelled.set()
+        if self.tool_client is not None:
+            self.tool_client.cancel_pending()
+        return was_running
 
     def available_models(self):
         return available_models()
@@ -161,25 +176,10 @@ class AnthropicBackend:
         self._messages = msgs
 
     def model_snapshot(self) -> dict:
-        """Return a structured snapshot of the in-memory ADM model.
-
-        Used by the panel's sidebar. Schema is the locked contract in the
-        plan (eight top-level keys). When no model has been built yet,
-        returns the eight keys with empty lists (sidebar still renders
-        zero-count rows consistently).
-        """
-        empty = {k: [] for k in (
-            "materials", "sections", "nodes", "beams",
-            "supports", "load_groups", "load_cases", "loads",
-        )}
-        builder = getattr(self._ctx, "builder", None)
-        if builder is None:
-            return empty
-        try:
-            return builder.snapshot()
-        except Exception as e:
-            # Don't leak builder internals to the panel; panel will _sysline.
-            raise RuntimeError(f"snapshot failed: {type(e).__name__}: {e}") from e
+        """The model on the tool server, for the sidebar (eight lists; empty without a tool server)."""
+        if self.tool_client is None:
+            return empty_snapshot()
+        return self.tool_client.snapshot()
 
     # --- Internals ---------------------------------------------------------
 
@@ -208,6 +208,7 @@ def build_backend(panel) -> "AnthropicBackend":
         model=model,
         verbose=False,
         on_tool_event=panel._on_tool_event_from_worker,
+        tool_client=panel.tool_client(),
     )
     if cur is not None:
         try:

@@ -1,0 +1,3110 @@
+{
+ "claude_code_persistent_system_prompt": "You are LLSM's structural assistant. This is a persistent session: SCIA Engineer and the in-memory ADM model survive between your turns. The panel manages SCIA's lifecycle — never try to close it. On the FIRST turn, build the model from scratch with new_model + add_*, unless the engineer names a saved model (.esa): then use the saved-model tools (model_contents, bedding_*, moving_load_*, report_*) on it. On LATER turns, treat the user's request as an edit to the existing model: prefer update_node, delete_object, set_line_load_magnitude, set_member_cross_section, set_member_endpoints over a full rebuild. After any edit, just call run_analysis — the mesh re-generates automatically; do NOT call push_model again. If delete_object returns blockers, delete those first or pass cascade=True. If update_node fails, the response's dependent_beams lists every beam that references the moved node — use it to plan whether to reroute or delete those beams instead of retrying blindly. Answer in at most 5 lines, put a unit on every number, and show results as a table. Use a markdown table for more than 3 items with 2 or more attributes each, with at most 4 columns and the unit in the header cell (e.g. 'kh (kN/m³)'), not in every cell. Answer in the user's language.",
+ "persistent": {
+  "instructions": "LLSM drives SCIA Engineer to build structural models from natural language.\n\nStrict workflow:\n  1. new_model(name=...)\n  2. add_material -> add_rectangular_section -> add_node(s) -> add_beam(s)\n     -> add_*_support -> add_load_group -> add_load_case -> add_line_load\n  3. launch_scia -> push_model -> run_analysis\n\nUnits: lengths in mm; line loads in kN/m. Z axis is vertical (up positive); for gravity-like downward loads use direction='Z' with a NEGATIVE magnitude.\n\nNames must be unique per model; a duplicate is refused, use another name or delete_object first.\n\nTo put soil beddings on the piles of an existing saved model, use bedding_preview, then bedding_apply.\n\nThe engineer names a saved model by its file name (e.g. brugdek.esa): pass that name as model_path; the tools find it under the Documents folders (or LLSM_MODEL_DIRS). Never ask for a full path first; ask only when a tool lists several candidates.\n\nTraffic on a saved model with a plate deck (verkeer, verkeersbelasting, LM1, tandem, rijdende belasting, wiellasten): call moving_load_preview with model_path and rule='toetsmodel' and nothing else: no path_mm, step_mm or thickness_mm unless the engineer gives them; the axis and the thickness come from the model. Show the preview (groups, cases, rule.axis_mm, rule.thickness_mm) and ask once whether to write (not when the engineer already asked to write it); then moving_load_apply with the same arguments. The even-step route (path_mm and step_mm, no rule) is only for an explicit step or a custom axle list.\n\nFor a results report of an existing saved model: report_preview, then report_write, then report_status until it is done.\n\nQuestions about what is in a saved model (combinations and their factors, result classes, supports, hinges, the loads of a case): model_contents with the file name; narrow it with part, name, kind and cases instead of asking for everything. Say what it lists under not_read, names_only, left_out and filters_ignored.\n\nCalculating a model built in the chat: push_model gives calc_estimate_s. Before run_analysis tell the engineer in their language that you calculate it and roughly how long it takes (e.g. 'ik reken het door, dat duurt ongeveer 40 s'). run_analysis may answer needs_confirmation (a long calculation): ask the engineer once, then call run_analysis(confirm=true). status running: call run_analysis again. With the results, say they come from a calculated copy and the SCIA window itself is not calculated. Support reactions are not available. Give every material the grade the engineer names (add_material grade, or name 'C30/37', 'S235'); without a grade deflections are not given. push_model may say LLSM holds a support in more directions (stability_note): tell the engineer in one sentence. When run_analysis is refused as a mechanism, say what can move and ask which support to add. A name refused as reserved belongs to LLSM's start model: pick another.\n\nAnswer in at most 5 lines, put a unit on every number, and show results as a table. Use a markdown table for more than 3 items with 2 or more attributes each, with at most 4 columns and the unit in the header cell (e.g. 'kh (kN/m³)'), not in every cell. Answer in the user's language.\n\nThis is a PERSISTENT session. SCIA and the in-memory model survive between turns. Treat each user message as a continuation of the same project. Do NOT attempt to close SCIA — the panel manages its lifecycle.\n\nPrefer edit primitives (update_node, delete_object, set_line_load_magnitude, set_member_cross_section, set_member_endpoints) over rebuilding from scratch.\n\nEdit semantics:\n  - delete_object refuses if dependents exist and returns the blocker list. Pass cascade=True to remove dependents automatically, or delete them first.\n  - update_node failure responses include `dependent_beams`: beams that reference the moved node. Use that list to decide whether to also reroute or delete those beams. Don't retry blindly.\n  - set_member_endpoints rolls back its curve change on failure.\n  - After ANY edit, just call run_analysis — the mesh is regenerated automatically. You do NOT need to call push_model again.",
+  "tools": [
+   {
+    "description": "Work out which springs a soil-layer table puts on the piles of a saved .esa. Changes nothing.\n\n        Always call this first and show the engineer the table. Each layer is\n        {top, bottom, value, unit, description} with top and bottom in m NAP, listed top down.\n        unit is exactly one of: kh_kN_m3 (needs diameter_m), E_menard_MPa (needs diameter_m, alpha,\n        groepsfactor) or k_line_kN_m2. piles is a comma-separated list of names and globs.\n        datum_offset is the model z of NAP 0. replace and allow_existing mean the same as in bedding_apply.",
+    "inputSchema": {
+     "properties": {
+      "allow_existing": {
+       "default": false,
+       "title": "Allow Existing",
+       "type": "boolean"
+      },
+      "alpha": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Alpha"
+      },
+      "datum_offset": {
+       "default": 0.0,
+       "title": "Datum Offset",
+       "type": "number"
+      },
+      "diameter_m": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Diameter M"
+      },
+      "groepsfactor": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Groepsfactor"
+      },
+      "layers": {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "title": "Layers",
+       "type": "array"
+      },
+      "model_path": {
+       "title": "Model Path",
+       "type": "string"
+      },
+      "piles": {
+       "default": "*",
+       "title": "Piles",
+       "type": "string"
+      },
+      "replace": {
+       "default": false,
+       "title": "Replace",
+       "type": "boolean"
+      },
+      "start_level_nap": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Start Level Nap"
+      },
+      "variant": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Variant"
+      }
+     },
+     "required": [
+      "model_path",
+      "layers"
+     ],
+     "title": "bedding_previewArguments",
+     "type": "object"
+    },
+    "name": "bedding_preview"
+   },
+   {
+    "description": "Write the springs from bedding_preview to a NEW .esa next to the model and read them back.\n\n        The original is never changed. SCIA must be closed. Same units as bedding_preview.\n        Trust only `ok`, `mismatches` and `other_changes` in the result; report `output` to the engineer.\n        replace overwrites supports this tool wrote earlier; allow_existing adds to piles that\n        already carry other line supports, which adds up their stiffness.",
+    "inputSchema": {
+     "properties": {
+      "allow_existing": {
+       "default": false,
+       "title": "Allow Existing",
+       "type": "boolean"
+      },
+      "alpha": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Alpha"
+      },
+      "datum_offset": {
+       "default": 0.0,
+       "title": "Datum Offset",
+       "type": "number"
+      },
+      "diameter_m": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Diameter M"
+      },
+      "groepsfactor": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Groepsfactor"
+      },
+      "layers": {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "title": "Layers",
+       "type": "array"
+      },
+      "model_path": {
+       "title": "Model Path",
+       "type": "string"
+      },
+      "out_dir": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Out Dir"
+      },
+      "piles": {
+       "default": "*",
+       "title": "Piles",
+       "type": "string"
+      },
+      "replace": {
+       "default": false,
+       "title": "Replace",
+       "type": "boolean"
+      },
+      "start_level_nap": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Start Level Nap"
+      },
+      "variant": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Variant"
+      }
+     },
+     "required": [
+      "model_path",
+      "layers"
+     ],
+     "title": "bedding_applyArguments",
+     "type": "object"
+    },
+    "name": "bedding_apply"
+   },
+   {
+    "description": "Traffic on a saved .esa: what would be written. Changes nothing. Always call this first.\n\n        Default for any traffic request on a plate deck: rule=\"toetsmodel\" with only model_path (a file name\n        is enough). That puts the LM1 tandem in every notional lane at the plaatbruggen toetsmodel's\n        positions (start 0.9 x deck thickness from the deck end, steps of 1 m, 0.5 m near supports, every\n        mid-span), one exclusive group \"LLSM-ML <name> L<lane><conf>\" per lane and configuration (A: BG8000\n        lanes from the right-hand edge, B: BG9000 from the left, C: BG10000 lane 1 in the middle), wheels as\n        0.4 x 0.4 m surface loads. The axis is the deck plate's long axis and the thickness is read from the\n        plate (rule.axis_mm, rule.thickness_mm in the result); path_mm and thickness_mm override them. The deck\n        edges come from the plate (or deck_edges_mm [right, left] offsets from the axis). lanes \"real\" lays the\n        lanes over the carriageway, carriageway_mm [right kerb, left kerb]. supports_mm: chainages along the\n        axis, or support lines [[x, y], [x, y]] for a skewed deck, every support including the deck ends;\n        default the deck ends only. Wheels off the deck are left out, as in the toetsmodel. Show\n        rule.lanes_laid_out and notes. vehicle_preset, axles, step_mm, lateral_offset_mm and last_step are\n        refused with a rule.\n\n        Only for an explicit step or a custom vehicle (no rule): one load case per position of the front axle\n        in one exclusive group \"LLSM-ML <name>\". path_mm is the road axis in plan, [[x, y], ...] in mm; the\n        wheels sit square to it. step_mm is how far the front axle moves per case. Vehicle: vehicle_preset\n        LM1-TS1/LM1-TS2/LM1-TS3 (alpha multiplies the axle load), or axles [{load_kn, offset_mm}] with offset\n        behind the front axle and optionally track_mm. deck \"plate\" puts the wheels on the 2D members; \"beam\"\n        one load per axle on member. lateral_offset_mm moves the vehicle left (+) of the path. last_step\n        \"short\" adds a final position at the path end. contact \"surface\" (default for an LM1 preset on a\n        plate) or \"point\" (default for custom axles).",
+    "inputSchema": {
+     "properties": {
+      "allow_many": {
+       "default": false,
+       "title": "Allow Many",
+       "type": "boolean"
+      },
+      "alpha": {
+       "default": 1.0,
+       "title": "Alpha",
+       "type": "number"
+      },
+      "axles": {
+       "anyOf": [
+        {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Axles"
+      },
+      "carriageway_mm": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Carriageway Mm"
+      },
+      "configurations": {
+       "default": "ABC",
+       "title": "Configurations",
+       "type": "string"
+      },
+      "contact": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Contact"
+      },
+      "deck": {
+       "default": "plate",
+       "title": "Deck",
+       "type": "string"
+      },
+      "deck_edges_mm": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Deck Edges Mm"
+      },
+      "deck_outline_mm": {
+       "anyOf": [
+        {
+         "items": {
+          "items": {
+           "type": "number"
+          },
+          "type": "array"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Deck Outline Mm"
+      },
+      "deck_z_mm": {
+       "default": 0.0,
+       "title": "Deck Z Mm",
+       "type": "number"
+      },
+      "lanes": {
+       "default": "theoretical",
+       "title": "Lanes",
+       "type": "string"
+      },
+      "last_step": {
+       "default": "exact",
+       "title": "Last Step",
+       "type": "string"
+      },
+      "lateral_offset_mm": {
+       "default": 0.0,
+       "title": "Lateral Offset Mm",
+       "type": "number"
+      },
+      "member": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Member"
+      },
+      "model_path": {
+       "title": "Model Path",
+       "type": "string"
+      },
+      "name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Name"
+      },
+      "path_mm": {
+       "anyOf": [
+        {
+         "items": {
+          "items": {
+           "type": "number"
+          },
+          "type": "array"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Path Mm"
+      },
+      "replace": {
+       "default": false,
+       "title": "Replace",
+       "type": "boolean"
+      },
+      "rule": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Rule"
+      },
+      "step_mm": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Step Mm"
+      },
+      "supports_mm": {
+       "anyOf": [
+        {
+         "items": {},
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Supports Mm"
+      },
+      "thickness_mm": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Thickness Mm"
+      },
+      "track_mm": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Track Mm"
+      },
+      "vehicle_preset": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Vehicle Preset"
+      }
+     },
+     "required": [
+      "model_path"
+     ],
+     "title": "moving_load_previewArguments",
+     "type": "object"
+    },
+    "name": "moving_load_preview"
+   },
+   {
+    "description": "Write the load cases from moving_load_preview to a NEW .esa next to the model and read them back.\n\n        The original is never changed. SCIA must be closed. Same arguments as moving_load_preview.\n        Trust only `ok`, `mismatches` and `other_changes` in the result; report `output` to the engineer.\n        replace overwrites what this tool wrote earlier under the same name, nothing else.",
+    "inputSchema": {
+     "properties": {
+      "allow_many": {
+       "default": false,
+       "title": "Allow Many",
+       "type": "boolean"
+      },
+      "alpha": {
+       "default": 1.0,
+       "title": "Alpha",
+       "type": "number"
+      },
+      "axles": {
+       "anyOf": [
+        {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Axles"
+      },
+      "carriageway_mm": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Carriageway Mm"
+      },
+      "configurations": {
+       "default": "ABC",
+       "title": "Configurations",
+       "type": "string"
+      },
+      "contact": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Contact"
+      },
+      "deck": {
+       "default": "plate",
+       "title": "Deck",
+       "type": "string"
+      },
+      "deck_edges_mm": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Deck Edges Mm"
+      },
+      "deck_outline_mm": {
+       "anyOf": [
+        {
+         "items": {
+          "items": {
+           "type": "number"
+          },
+          "type": "array"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Deck Outline Mm"
+      },
+      "deck_z_mm": {
+       "default": 0.0,
+       "title": "Deck Z Mm",
+       "type": "number"
+      },
+      "lanes": {
+       "default": "theoretical",
+       "title": "Lanes",
+       "type": "string"
+      },
+      "last_step": {
+       "default": "exact",
+       "title": "Last Step",
+       "type": "string"
+      },
+      "lateral_offset_mm": {
+       "default": 0.0,
+       "title": "Lateral Offset Mm",
+       "type": "number"
+      },
+      "member": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Member"
+      },
+      "model_path": {
+       "title": "Model Path",
+       "type": "string"
+      },
+      "name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Name"
+      },
+      "out_dir": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Out Dir"
+      },
+      "path_mm": {
+       "anyOf": [
+        {
+         "items": {
+          "items": {
+           "type": "number"
+          },
+          "type": "array"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Path Mm"
+      },
+      "replace": {
+       "default": false,
+       "title": "Replace",
+       "type": "boolean"
+      },
+      "rule": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Rule"
+      },
+      "step_mm": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Step Mm"
+      },
+      "supports_mm": {
+       "anyOf": [
+        {
+         "items": {},
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Supports Mm"
+      },
+      "thickness_mm": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Thickness Mm"
+      },
+      "track_mm": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Track Mm"
+      },
+      "vehicle_preset": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Vehicle Preset"
+      }
+     },
+     "required": [
+      "model_path"
+     ],
+     "title": "moving_load_applyArguments",
+     "type": "object"
+    },
+    "name": "moving_load_apply"
+   },
+   {
+    "description": "What report_write would print from a saved .esa, from the file alone. Starts no SCIA, changes nothing.\n\n        Always call this first. Lists the engineering reports stored in the model, whether results\n        are stored, the planned output files and the time it takes (several minutes per format).\n        Whether the report's results items really print results is only known after report_write.",
+    "inputSchema": {
+     "properties": {
+      "calculate": {
+       "default": false,
+       "title": "Calculate",
+       "type": "boolean"
+      },
+      "cases_group": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Cases Group"
+      },
+      "formats": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Formats"
+      },
+      "model_path": {
+       "title": "Model Path",
+       "type": "string"
+      },
+      "report_name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Report Name"
+      }
+     },
+     "required": [
+      "model_path"
+     ],
+     "title": "report_previewArguments",
+     "type": "object"
+    },
+    "name": "report_preview"
+   },
+   {
+    "description": "Start printing the engineering report stored in a saved .esa (SCIA's own report), checked for results.\n\n        Returns at once with a `job`: the print takes 5-15 minutes. Then call report_status(job) until\n        its status is \"done\" (each call waits up to 4 minutes); tell the engineer it is printing meanwhile.\n        SCIA must be closed. Prints on a copy: the model is never changed. formats: pdf (default), xlsx,\n        rtf; the XLSX is always made, because the check reads it. report_name: needed when the model has\n        several reports. calculate: a linear calculation (LIN) of a copy first, for a model without\n        (fresh) results. cases_group: a chapter per load case of that group (LLSM's moving-load groups,\n        \"LLSM-ML <name>\"); needs calculate; its result classes exist on the copy only. Problems found\n        from the file alone come back at once, without a job.",
+    "inputSchema": {
+     "properties": {
+      "calculate": {
+       "default": false,
+       "title": "Calculate",
+       "type": "boolean"
+      },
+      "cases_group": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Cases Group"
+      },
+      "formats": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Formats"
+      },
+      "model_path": {
+       "title": "Model Path",
+       "type": "string"
+      },
+      "out_dir": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Out Dir"
+      },
+      "report_name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Report Name"
+      }
+     },
+     "required": [
+      "model_path"
+     ],
+     "title": "report_writeArguments",
+     "type": "object"
+    },
+    "name": "report_write"
+   },
+   {
+    "description": "Start a fresh in-memory ADM model. Call this FIRST before adding anything.",
+    "inputSchema": {
+     "properties": {
+      "name": {
+       "default": "LLSM_Model",
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "title": "new_modelArguments",
+     "type": "object"
+    },
+    "name": "new_model"
+   },
+   {
+    "description": "Add a material with the grade the engineer gives (C30/37, C20/25, S235, S355).\n\n        SCIA then calculates with that grade's stiffness and weight from its library. A name that is a grade\n        is its own grade (name='C30/37' is fine). kind (Steel, Concrete, Timber, Aluminium) follows from the\n        grade; give it only for a material without a grade (then SCIA uses its default concrete).\n        ",
+    "inputSchema": {
+     "properties": {
+      "grade": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Grade"
+      },
+      "kind": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Kind"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name"
+     ],
+     "title": "add_materialArguments",
+     "type": "object"
+    },
+    "name": "add_material"
+   },
+   {
+    "description": "Add a rectangular cross-section, width x height in mm ('300 x 500' = width 300, height 500).\n\n        height is along the section's local z: vertical for a horizontal beam.\n        ",
+    "inputSchema": {
+     "properties": {
+      "height_mm": {
+       "title": "Height Mm",
+       "type": "number"
+      },
+      "material": {
+       "title": "Material",
+       "type": "string"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "width_mm": {
+       "title": "Width Mm",
+       "type": "number"
+      }
+     },
+     "required": [
+      "name",
+      "material",
+      "width_mm",
+      "height_mm"
+     ],
+     "title": "add_rectangular_sectionArguments",
+     "type": "object"
+    },
+    "name": "add_rectangular_section"
+   },
+   {
+    "description": "Add a structural point (node). X/Y horizontal, Z vertical up.",
+    "inputSchema": {
+     "properties": {
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "x_mm": {
+       "title": "X Mm",
+       "type": "number"
+      },
+      "y_mm": {
+       "title": "Y Mm",
+       "type": "number"
+      },
+      "z_mm": {
+       "title": "Z Mm",
+       "type": "number"
+      }
+     },
+     "required": [
+      "name",
+      "x_mm",
+      "y_mm",
+      "z_mm"
+     ],
+     "title": "add_nodeArguments",
+     "type": "object"
+    },
+    "name": "add_node"
+   },
+   {
+    "description": "Add a straight 1D beam between two existing nodes.",
+    "inputSchema": {
+     "properties": {
+      "cross_section": {
+       "title": "Cross Section",
+       "type": "string"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "node_a": {
+       "title": "Node A",
+       "type": "string"
+      },
+      "node_b": {
+       "title": "Node B",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name",
+      "node_a",
+      "node_b",
+      "cross_section"
+     ],
+     "title": "add_beamArguments",
+     "type": "object"
+    },
+    "name": "add_beam"
+   },
+   {
+    "description": "Add a fully-restrained (all 6 DOFs) support on a node.",
+    "inputSchema": {
+     "properties": {
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "node": {
+       "title": "Node",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name",
+      "node"
+     ],
+     "title": "add_fixed_supportArguments",
+     "type": "object"
+    },
+    "name": "add_fixed_support"
+   },
+   {
+    "description": "Add a pinned support — translations restrained, rotations free.",
+    "inputSchema": {
+     "properties": {
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "node": {
+       "title": "Node",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name",
+      "node"
+     ],
+     "title": "add_pinned_supportArguments",
+     "type": "object"
+    },
+    "name": "add_pinned_support"
+   },
+   {
+    "description": "Add a roller — rigid only in direction (X, Y, or Z), free elsewhere.",
+    "inputSchema": {
+     "properties": {
+      "direction": {
+       "default": "Z",
+       "title": "Direction",
+       "type": "string"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "node": {
+       "title": "Node",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name",
+      "node"
+     ],
+     "title": "add_roller_supportArguments",
+     "type": "object"
+    },
+    "name": "add_roller_support"
+   },
+   {
+    "description": "Add a load group. kind: Permanent, Variable, Accidental, Moving (traffic), Tensioning, Fire or Seismic.",
+    "inputSchema": {
+     "properties": {
+      "kind": {
+       "default": "Permanent",
+       "title": "Kind",
+       "type": "string"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name"
+     ],
+     "title": "add_load_groupArguments",
+     "type": "object"
+    },
+    "name": "add_load_group"
+   },
+   {
+    "description": "Add a load case inside a group. kind: Standard or SelfWeight (permanent cases only).\n\n        A variable or accidental Standard case is stored as SCIA's Static type (the result's kind says so).\n        action_type follows the group (Permanent/Variable/...) unless given (Permanent, Variable or Accidental).\n        duration (Long, Medium, Short, Instantaneous) is for a variable case only; Short when not given.",
+    "inputSchema": {
+     "properties": {
+      "action_type": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Action Type"
+      },
+      "duration": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Duration"
+      },
+      "group": {
+       "title": "Group",
+       "type": "string"
+      },
+      "kind": {
+       "default": "Standard",
+       "title": "Kind",
+       "type": "string"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name",
+      "group"
+     ],
+     "title": "add_load_caseArguments",
+     "type": "object"
+    },
+    "name": "add_load_case"
+   },
+   {
+    "description": "Add a uniform line load on a beam, in kN/m. For gravity-downward, use direction='Z' with NEGATIVE magnitude.",
+    "inputSchema": {
+     "properties": {
+      "beam": {
+       "title": "Beam",
+       "type": "string"
+      },
+      "direction": {
+       "default": "Z",
+       "title": "Direction",
+       "type": "string"
+      },
+      "load_case": {
+       "title": "Load Case",
+       "type": "string"
+      },
+      "magnitude_kn_per_m": {
+       "title": "Magnitude Kn Per M",
+       "type": "number"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name",
+      "beam",
+      "load_case",
+      "magnitude_kn_per_m"
+     ],
+     "title": "add_line_loadArguments",
+     "type": "object"
+    },
+    "name": "add_line_load"
+   },
+   {
+    "description": "Return (x, y, z) of a node in mm from the in-memory ADM model.\n\n        Use this to verify update_node landed (or to inspect any node's\n        coordinates without scrolling around in SCIA).\n        ",
+    "inputSchema": {
+     "properties": {
+      "name": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name"
+     ],
+     "title": "get_node_positionArguments",
+     "type": "object"
+    },
+    "name": "get_node_position"
+   },
+   {
+    "description": "Low-level: trigger SCIA's internal engine->store refresh.\n\n        NOTE: the OpenAPI is push-only — this does NOT read SCIA's model back\n        into the in-memory ADM (verified against v24). get_node_position /\n        model_summary still reflect what was pushed, not an independent re-read.\n        A model the API did not build cannot be read through it.",
+    "inputSchema": {
+     "properties": {},
+     "title": "refresh_from_sciaArguments",
+     "type": "object"
+    },
+    "name": "refresh_from_scia"
+   },
+   {
+    "description": "Return item count + names of everything currently in the in-memory ADM model.",
+    "inputSchema": {
+     "properties": {},
+     "title": "model_summaryArguments",
+     "type": "object"
+    },
+    "name": "model_summary"
+   },
+   {
+    "description": "Move an existing node to new coordinates. Best-effort rollback if the\n        write throws; the new geometry is validated later when SCIA meshes.\n        On failure the response includes `dependent_beams`: every beam that\n        references this node, so you can plan a re-route or delete.\n        After a successful call, just call run_analysis — the mesh re-generates\n        automatically.",
+    "inputSchema": {
+     "properties": {
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "x_mm": {
+       "title": "X Mm",
+       "type": "number"
+      },
+      "y_mm": {
+       "title": "Y Mm",
+       "type": "number"
+      },
+      "z_mm": {
+       "title": "Z Mm",
+       "type": "number"
+      }
+     },
+     "required": [
+      "name",
+      "x_mm",
+      "y_mm",
+      "z_mm"
+     ],
+     "title": "update_nodeArguments",
+     "type": "object"
+    },
+    "name": "update_node"
+   },
+   {
+    "description": "Delete an ADM object. Refuses if dependents exist (returns blockers).\n        Pass cascade=True to delete dependents recursively.",
+    "inputSchema": {
+     "properties": {
+      "cascade": {
+       "default": false,
+       "title": "Cascade",
+       "type": "boolean"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name"
+     ],
+     "title": "delete_objectArguments",
+     "type": "object"
+    },
+    "name": "delete_object"
+   },
+   {
+    "description": "Adjust the magnitude of an existing line load (kN/m).",
+    "inputSchema": {
+     "properties": {
+      "magnitude_kn_per_m": {
+       "title": "Magnitude Kn Per M",
+       "type": "number"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name",
+      "magnitude_kn_per_m"
+     ],
+     "title": "set_line_load_magnitudeArguments",
+     "type": "object"
+    },
+    "name": "set_line_load_magnitude"
+   },
+   {
+    "description": "Swap the cross-section of an existing curve member to one already in the model.",
+    "inputSchema": {
+     "properties": {
+      "cross_section": {
+       "title": "Cross Section",
+       "type": "string"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name",
+      "cross_section"
+     ],
+     "title": "set_member_cross_sectionArguments",
+     "type": "object"
+    },
+    "name": "set_member_cross_section"
+   },
+   {
+    "description": "Re-route a beam between two existing nodes. Try-or-rollback.",
+    "inputSchema": {
+     "properties": {
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "node_a": {
+       "title": "Node A",
+       "type": "string"
+      },
+      "node_b": {
+       "title": "Node B",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name",
+      "node_a",
+      "node_b"
+     ],
+     "title": "set_member_endpointsArguments",
+     "type": "object"
+    },
+    "name": "set_member_endpoints"
+   },
+   {
+    "description": "Launch SCIA Engineer. visible=false (default) runs it minimized without stealing focus.",
+    "inputSchema": {
+     "properties": {
+      "visible": {
+       "default": false,
+       "title": "Visible",
+       "type": "boolean"
+      }
+     },
+     "title": "launch_sciaArguments",
+     "type": "object"
+    },
+    "name": "launch_scia"
+   },
+   {
+    "description": "Open a copy of LLSM's start model in SCIA and push the current in-memory ADM model into it.\n\n        Returns calc_estimate_s: tell the engineer roughly how long run_analysis takes. Without a start model\n        on this computer the model goes into SCIA's empty file and cannot be calculated (warning says how).\n        stability_note: LLSM holds a support in more directions so the model cannot twist or swing (no load\n        acts there, the forces do not change); say it in one sentence. cannot_calculate: a mechanism.\n        not_landed: SCIA did not take the model in; LLSM closed its SCIA and kept the model: call launch_scia,\n        then push_model again (also from run_analysis).\n        After edits, do NOT call this again — the edit tools auto-propagate; just call run_analysis.",
+    "inputSchema": {
+     "properties": {},
+     "title": "push_modelArguments",
+     "type": "object"
+    },
+    "name": "push_model"
+   },
+   {
+    "description": "Calculate the pushed model: SCIA meshes it and its batch program calculates a saved copy.\n\n        ok is true only when SCIA's results came back. status \"running\" (ok null): call run_analysis again,\n        each call waits up to 4 minutes. needs_confirmation: the calculation is long; ask the engineer, then\n        call again with confirm=true. ok false with calculated false: tell the engineer the error text and do\n        not call the result tools. unstable: the model can move (a mechanism); say what can move and ask which\n        support to add. stale: the model changed meanwhile; call run_analysis again.",
+    "inputSchema": {
+     "properties": {
+      "confirm": {
+       "default": false,
+       "title": "Confirm",
+       "type": "boolean"
+      }
+     },
+     "title": "run_analysisArguments",
+     "type": "object"
+    },
+    "name": "run_analysis"
+   },
+   {
+    "description": "Internal forces (N, Vy, Vz, Mx, My, Mz) of a member for a load case, from the last run_analysis.\n\n        values_kN_kNm: per magnitude in kN / kNm at positions_m (metres along the member). The sections are\n        those SCIA exports: the member ends and the extremes, not every section. Show them as a table.\n        ",
+    "inputSchema": {
+     "properties": {
+      "beam": {
+       "title": "Beam",
+       "type": "string"
+      },
+      "load_case": {
+       "title": "Load Case",
+       "type": "string"
+      }
+     },
+     "required": [
+      "beam",
+      "load_case"
+     ],
+     "title": "get_beam_inner_forcesArguments",
+     "type": "object"
+    },
+    "name": "get_beam_inner_forces"
+   },
+   {
+    "description": "Deflections of a member for a load case, from the last run_analysis.\n\n        uz_mm (global Z, up positive) and rotations_mrad at positions_m, the sections SCIA exports; model_extreme\n        is the largest vertical deflection in the model for that case. Given only when every material has a\n        grade; otherwise the answer names the material without one.\n        ",
+    "inputSchema": {
+     "properties": {
+      "beam": {
+       "title": "Beam",
+       "type": "string"
+      },
+      "load_case": {
+       "title": "Load Case",
+       "type": "string"
+      }
+     },
+     "required": [
+      "beam",
+      "load_case"
+     ],
+     "title": "get_beam_deflectionArguments",
+     "type": "object"
+    },
+    "name": "get_beam_deflection"
+   },
+   {
+    "description": "Wait (at most 4 minutes) for a print started by report_write, and return where it is.\n\n        status \"running\" (ok is null: not known yet): call again. status \"done\": the full result. Trust only `ok`, `chapters`\n        (results tables written / expected / empty / old type, and classes without combinations) and\n        `problems`; report `outputs` to the engineer. A report made before SCIA 17 prints no results:\n        then `ok` is false and the problems say what to do.",
+    "inputSchema": {
+     "properties": {
+      "job": {
+       "title": "Job",
+       "type": "string"
+      },
+      "wait_s": {
+       "default": 240,
+       "title": "Wait S",
+       "type": "number"
+      }
+     },
+     "required": [
+      "job"
+     ],
+     "title": "report_statusArguments",
+     "type": "object"
+    },
+    "name": "report_status"
+   },
+   {
+    "description": "What is in a SAVED SCIA model (.esa) the engineer made, read from the file: SCIA not needed, nothing written. Use it for questions like 'welke combinaties zitten er in brug.esa', 'met welke factor zit BG06-3 in de BGT-freq combinaties', 'welke opleggingen/scharnieren', 'wat staat er in BG13'. part: overview (default: counts, combination names per kind, result classes, groups), combinations (factor per load case; filters name = part of the name or a glob, kind = ULS/UGT, SLS/BGT, linear, envelope or a SCIA type name, cases = names, globs like 'BG06-*' or a range 'BG06-1..BG06-18' / 'BG06-1 t/m BG06-18'), result_classes, supports (point supports, hinges, line hinges, line supports per member; name filters), loads (per case counts; with cases: every load and its value), cases. Combinations SCIA made itself ('<name>.1' copies, expanded EN combinations) are left out unless include_generated. Answer only from what it returns: say what it lists under not_read, names_only, warnings, left_out and filters_ignored. A model of several hundred MB takes up to a minute the first time; follow-up questions on the same file are instant.",
+    "inputSchema": {
+     "properties": {
+      "cases": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Cases"
+      },
+      "include_generated": {
+       "default": false,
+       "title": "Include Generated",
+       "type": "boolean"
+      },
+      "kind": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Kind"
+      },
+      "model_path": {
+       "title": "Model Path",
+       "type": "string"
+      },
+      "name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Name"
+      },
+      "part": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Part"
+      }
+     },
+     "required": [
+      "model_path"
+     ],
+     "title": "model_contentsArguments",
+     "type": "object"
+    },
+    "name": "model_contents"
+   }
+  ]
+ },
+ "stdio": {
+  "instructions": "LLSM drives SCIA Engineer to build structural models from natural language.\n\nStrict workflow:\n  1. new_model(name=...)\n  2. add_material -> add_rectangular_section -> add_node(s) -> add_beam(s)\n     -> add_*_support -> add_load_group -> add_load_case -> add_line_load\n  3. launch_scia -> push_model -> run_analysis\n\nUnits: lengths in mm; line loads in kN/m. Z axis is vertical (up positive); for gravity-like downward loads use direction='Z' with a NEGATIVE magnitude.\n\nNames must be unique per model; a duplicate is refused, use another name or delete_object first.\n\nTo put soil beddings on the piles of an existing saved model, use bedding_preview, then bedding_apply.\n\nThe engineer names a saved model by its file name (e.g. brugdek.esa): pass that name as model_path; the tools find it under the Documents folders (or LLSM_MODEL_DIRS). Never ask for a full path first; ask only when a tool lists several candidates.\n\nTraffic on a saved model with a plate deck (verkeer, verkeersbelasting, LM1, tandem, rijdende belasting, wiellasten): call moving_load_preview with model_path and rule='toetsmodel' and nothing else: no path_mm, step_mm or thickness_mm unless the engineer gives them; the axis and the thickness come from the model. Show the preview (groups, cases, rule.axis_mm, rule.thickness_mm) and ask once whether to write (not when the engineer already asked to write it); then moving_load_apply with the same arguments. The even-step route (path_mm and step_mm, no rule) is only for an explicit step or a custom axle list.\n\nFor a results report of an existing saved model: report_preview, then report_write, then report_status until it is done.\n\nQuestions about what is in a saved model (combinations and their factors, result classes, supports, hinges, the loads of a case): model_contents with the file name; narrow it with part, name, kind and cases instead of asking for everything. Say what it lists under not_read, names_only, left_out and filters_ignored.\n\nCalculating a model built in the chat: push_model gives calc_estimate_s. Before run_analysis tell the engineer in their language that you calculate it and roughly how long it takes (e.g. 'ik reken het door, dat duurt ongeveer 40 s'). run_analysis may answer needs_confirmation (a long calculation): ask the engineer once, then call run_analysis(confirm=true). status running: call run_analysis again. With the results, say they come from a calculated copy and the SCIA window itself is not calculated. Support reactions are not available. Give every material the grade the engineer names (add_material grade, or name 'C30/37', 'S235'); without a grade deflections are not given. push_model may say LLSM holds a support in more directions (stability_note): tell the engineer in one sentence. When run_analysis is refused as a mechanism, say what can move and ask which support to add. A name refused as reserved belongs to LLSM's start model: pick another.\n\nAnswer in at most 5 lines, put a unit on every number, and show results as a table. Use a markdown table for more than 3 items with 2 or more attributes each, with at most 4 columns and the unit in the header cell (e.g. 'kh (kN/m³)'), not in every cell. Answer in the user's language.\n\n  4. close_scia at the end (or on error)",
+  "tools": [
+   {
+    "description": "Work out which springs a soil-layer table puts on the piles of a saved .esa. Changes nothing.\n\n        Always call this first and show the engineer the table. Each layer is\n        {top, bottom, value, unit, description} with top and bottom in m NAP, listed top down.\n        unit is exactly one of: kh_kN_m3 (needs diameter_m), E_menard_MPa (needs diameter_m, alpha,\n        groepsfactor) or k_line_kN_m2. piles is a comma-separated list of names and globs.\n        datum_offset is the model z of NAP 0. replace and allow_existing mean the same as in bedding_apply.",
+    "inputSchema": {
+     "properties": {
+      "allow_existing": {
+       "default": false,
+       "title": "Allow Existing",
+       "type": "boolean"
+      },
+      "alpha": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Alpha"
+      },
+      "datum_offset": {
+       "default": 0.0,
+       "title": "Datum Offset",
+       "type": "number"
+      },
+      "diameter_m": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Diameter M"
+      },
+      "groepsfactor": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Groepsfactor"
+      },
+      "layers": {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "title": "Layers",
+       "type": "array"
+      },
+      "model_path": {
+       "title": "Model Path",
+       "type": "string"
+      },
+      "piles": {
+       "default": "*",
+       "title": "Piles",
+       "type": "string"
+      },
+      "replace": {
+       "default": false,
+       "title": "Replace",
+       "type": "boolean"
+      },
+      "start_level_nap": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Start Level Nap"
+      },
+      "variant": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Variant"
+      }
+     },
+     "required": [
+      "model_path",
+      "layers"
+     ],
+     "title": "bedding_previewArguments",
+     "type": "object"
+    },
+    "name": "bedding_preview"
+   },
+   {
+    "description": "Write the springs from bedding_preview to a NEW .esa next to the model and read them back.\n\n        The original is never changed. SCIA must be closed. Same units as bedding_preview.\n        Trust only `ok`, `mismatches` and `other_changes` in the result; report `output` to the engineer.\n        replace overwrites supports this tool wrote earlier; allow_existing adds to piles that\n        already carry other line supports, which adds up their stiffness.",
+    "inputSchema": {
+     "properties": {
+      "allow_existing": {
+       "default": false,
+       "title": "Allow Existing",
+       "type": "boolean"
+      },
+      "alpha": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Alpha"
+      },
+      "datum_offset": {
+       "default": 0.0,
+       "title": "Datum Offset",
+       "type": "number"
+      },
+      "diameter_m": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Diameter M"
+      },
+      "groepsfactor": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Groepsfactor"
+      },
+      "layers": {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "title": "Layers",
+       "type": "array"
+      },
+      "model_path": {
+       "title": "Model Path",
+       "type": "string"
+      },
+      "out_dir": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Out Dir"
+      },
+      "piles": {
+       "default": "*",
+       "title": "Piles",
+       "type": "string"
+      },
+      "replace": {
+       "default": false,
+       "title": "Replace",
+       "type": "boolean"
+      },
+      "start_level_nap": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Start Level Nap"
+      },
+      "variant": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Variant"
+      }
+     },
+     "required": [
+      "model_path",
+      "layers"
+     ],
+     "title": "bedding_applyArguments",
+     "type": "object"
+    },
+    "name": "bedding_apply"
+   },
+   {
+    "description": "Traffic on a saved .esa: what would be written. Changes nothing. Always call this first.\n\n        Default for any traffic request on a plate deck: rule=\"toetsmodel\" with only model_path (a file name\n        is enough). That puts the LM1 tandem in every notional lane at the plaatbruggen toetsmodel's\n        positions (start 0.9 x deck thickness from the deck end, steps of 1 m, 0.5 m near supports, every\n        mid-span), one exclusive group \"LLSM-ML <name> L<lane><conf>\" per lane and configuration (A: BG8000\n        lanes from the right-hand edge, B: BG9000 from the left, C: BG10000 lane 1 in the middle), wheels as\n        0.4 x 0.4 m surface loads. The axis is the deck plate's long axis and the thickness is read from the\n        plate (rule.axis_mm, rule.thickness_mm in the result); path_mm and thickness_mm override them. The deck\n        edges come from the plate (or deck_edges_mm [right, left] offsets from the axis). lanes \"real\" lays the\n        lanes over the carriageway, carriageway_mm [right kerb, left kerb]. supports_mm: chainages along the\n        axis, or support lines [[x, y], [x, y]] for a skewed deck, every support including the deck ends;\n        default the deck ends only. Wheels off the deck are left out, as in the toetsmodel. Show\n        rule.lanes_laid_out and notes. vehicle_preset, axles, step_mm, lateral_offset_mm and last_step are\n        refused with a rule.\n\n        Only for an explicit step or a custom vehicle (no rule): one load case per position of the front axle\n        in one exclusive group \"LLSM-ML <name>\". path_mm is the road axis in plan, [[x, y], ...] in mm; the\n        wheels sit square to it. step_mm is how far the front axle moves per case. Vehicle: vehicle_preset\n        LM1-TS1/LM1-TS2/LM1-TS3 (alpha multiplies the axle load), or axles [{load_kn, offset_mm}] with offset\n        behind the front axle and optionally track_mm. deck \"plate\" puts the wheels on the 2D members; \"beam\"\n        one load per axle on member. lateral_offset_mm moves the vehicle left (+) of the path. last_step\n        \"short\" adds a final position at the path end. contact \"surface\" (default for an LM1 preset on a\n        plate) or \"point\" (default for custom axles).",
+    "inputSchema": {
+     "properties": {
+      "allow_many": {
+       "default": false,
+       "title": "Allow Many",
+       "type": "boolean"
+      },
+      "alpha": {
+       "default": 1.0,
+       "title": "Alpha",
+       "type": "number"
+      },
+      "axles": {
+       "anyOf": [
+        {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Axles"
+      },
+      "carriageway_mm": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Carriageway Mm"
+      },
+      "configurations": {
+       "default": "ABC",
+       "title": "Configurations",
+       "type": "string"
+      },
+      "contact": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Contact"
+      },
+      "deck": {
+       "default": "plate",
+       "title": "Deck",
+       "type": "string"
+      },
+      "deck_edges_mm": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Deck Edges Mm"
+      },
+      "deck_outline_mm": {
+       "anyOf": [
+        {
+         "items": {
+          "items": {
+           "type": "number"
+          },
+          "type": "array"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Deck Outline Mm"
+      },
+      "deck_z_mm": {
+       "default": 0.0,
+       "title": "Deck Z Mm",
+       "type": "number"
+      },
+      "lanes": {
+       "default": "theoretical",
+       "title": "Lanes",
+       "type": "string"
+      },
+      "last_step": {
+       "default": "exact",
+       "title": "Last Step",
+       "type": "string"
+      },
+      "lateral_offset_mm": {
+       "default": 0.0,
+       "title": "Lateral Offset Mm",
+       "type": "number"
+      },
+      "member": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Member"
+      },
+      "model_path": {
+       "title": "Model Path",
+       "type": "string"
+      },
+      "name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Name"
+      },
+      "path_mm": {
+       "anyOf": [
+        {
+         "items": {
+          "items": {
+           "type": "number"
+          },
+          "type": "array"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Path Mm"
+      },
+      "replace": {
+       "default": false,
+       "title": "Replace",
+       "type": "boolean"
+      },
+      "rule": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Rule"
+      },
+      "step_mm": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Step Mm"
+      },
+      "supports_mm": {
+       "anyOf": [
+        {
+         "items": {},
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Supports Mm"
+      },
+      "thickness_mm": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Thickness Mm"
+      },
+      "track_mm": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Track Mm"
+      },
+      "vehicle_preset": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Vehicle Preset"
+      }
+     },
+     "required": [
+      "model_path"
+     ],
+     "title": "moving_load_previewArguments",
+     "type": "object"
+    },
+    "name": "moving_load_preview"
+   },
+   {
+    "description": "Write the load cases from moving_load_preview to a NEW .esa next to the model and read them back.\n\n        The original is never changed. SCIA must be closed. Same arguments as moving_load_preview.\n        Trust only `ok`, `mismatches` and `other_changes` in the result; report `output` to the engineer.\n        replace overwrites what this tool wrote earlier under the same name, nothing else.",
+    "inputSchema": {
+     "properties": {
+      "allow_many": {
+       "default": false,
+       "title": "Allow Many",
+       "type": "boolean"
+      },
+      "alpha": {
+       "default": 1.0,
+       "title": "Alpha",
+       "type": "number"
+      },
+      "axles": {
+       "anyOf": [
+        {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Axles"
+      },
+      "carriageway_mm": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Carriageway Mm"
+      },
+      "configurations": {
+       "default": "ABC",
+       "title": "Configurations",
+       "type": "string"
+      },
+      "contact": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Contact"
+      },
+      "deck": {
+       "default": "plate",
+       "title": "Deck",
+       "type": "string"
+      },
+      "deck_edges_mm": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Deck Edges Mm"
+      },
+      "deck_outline_mm": {
+       "anyOf": [
+        {
+         "items": {
+          "items": {
+           "type": "number"
+          },
+          "type": "array"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Deck Outline Mm"
+      },
+      "deck_z_mm": {
+       "default": 0.0,
+       "title": "Deck Z Mm",
+       "type": "number"
+      },
+      "lanes": {
+       "default": "theoretical",
+       "title": "Lanes",
+       "type": "string"
+      },
+      "last_step": {
+       "default": "exact",
+       "title": "Last Step",
+       "type": "string"
+      },
+      "lateral_offset_mm": {
+       "default": 0.0,
+       "title": "Lateral Offset Mm",
+       "type": "number"
+      },
+      "member": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Member"
+      },
+      "model_path": {
+       "title": "Model Path",
+       "type": "string"
+      },
+      "name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Name"
+      },
+      "out_dir": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Out Dir"
+      },
+      "path_mm": {
+       "anyOf": [
+        {
+         "items": {
+          "items": {
+           "type": "number"
+          },
+          "type": "array"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Path Mm"
+      },
+      "replace": {
+       "default": false,
+       "title": "Replace",
+       "type": "boolean"
+      },
+      "rule": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Rule"
+      },
+      "step_mm": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Step Mm"
+      },
+      "supports_mm": {
+       "anyOf": [
+        {
+         "items": {},
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Supports Mm"
+      },
+      "thickness_mm": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Thickness Mm"
+      },
+      "track_mm": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Track Mm"
+      },
+      "vehicle_preset": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Vehicle Preset"
+      }
+     },
+     "required": [
+      "model_path"
+     ],
+     "title": "moving_load_applyArguments",
+     "type": "object"
+    },
+    "name": "moving_load_apply"
+   },
+   {
+    "description": "What report_write would print from a saved .esa, from the file alone. Starts no SCIA, changes nothing.\n\n        Always call this first. Lists the engineering reports stored in the model, whether results\n        are stored, the planned output files and the time it takes (several minutes per format).\n        Whether the report's results items really print results is only known after report_write.",
+    "inputSchema": {
+     "properties": {
+      "calculate": {
+       "default": false,
+       "title": "Calculate",
+       "type": "boolean"
+      },
+      "cases_group": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Cases Group"
+      },
+      "formats": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Formats"
+      },
+      "model_path": {
+       "title": "Model Path",
+       "type": "string"
+      },
+      "report_name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Report Name"
+      }
+     },
+     "required": [
+      "model_path"
+     ],
+     "title": "report_previewArguments",
+     "type": "object"
+    },
+    "name": "report_preview"
+   },
+   {
+    "description": "Start printing the engineering report stored in a saved .esa (SCIA's own report), checked for results.\n\n        Returns at once with a `job`: the print takes 5-15 minutes. Then call report_status(job) until\n        its status is \"done\" (each call waits up to 4 minutes); tell the engineer it is printing meanwhile.\n        SCIA must be closed. Prints on a copy: the model is never changed. formats: pdf (default), xlsx,\n        rtf; the XLSX is always made, because the check reads it. report_name: needed when the model has\n        several reports. calculate: a linear calculation (LIN) of a copy first, for a model without\n        (fresh) results. cases_group: a chapter per load case of that group (LLSM's moving-load groups,\n        \"LLSM-ML <name>\"); needs calculate; its result classes exist on the copy only. Problems found\n        from the file alone come back at once, without a job.",
+    "inputSchema": {
+     "properties": {
+      "calculate": {
+       "default": false,
+       "title": "Calculate",
+       "type": "boolean"
+      },
+      "cases_group": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Cases Group"
+      },
+      "formats": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Formats"
+      },
+      "model_path": {
+       "title": "Model Path",
+       "type": "string"
+      },
+      "out_dir": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Out Dir"
+      },
+      "report_name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Report Name"
+      }
+     },
+     "required": [
+      "model_path"
+     ],
+     "title": "report_writeArguments",
+     "type": "object"
+    },
+    "name": "report_write"
+   },
+   {
+    "description": "Start a fresh in-memory ADM model. Call this FIRST before adding anything.",
+    "inputSchema": {
+     "properties": {
+      "name": {
+       "default": "LLSM_Model",
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "title": "new_modelArguments",
+     "type": "object"
+    },
+    "name": "new_model"
+   },
+   {
+    "description": "Add a material with the grade the engineer gives (C30/37, C20/25, S235, S355).\n\n        SCIA then calculates with that grade's stiffness and weight from its library. A name that is a grade\n        is its own grade (name='C30/37' is fine). kind (Steel, Concrete, Timber, Aluminium) follows from the\n        grade; give it only for a material without a grade (then SCIA uses its default concrete).\n        ",
+    "inputSchema": {
+     "properties": {
+      "grade": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Grade"
+      },
+      "kind": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Kind"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name"
+     ],
+     "title": "add_materialArguments",
+     "type": "object"
+    },
+    "name": "add_material"
+   },
+   {
+    "description": "Add a rectangular cross-section, width x height in mm ('300 x 500' = width 300, height 500).\n\n        height is along the section's local z: vertical for a horizontal beam.\n        ",
+    "inputSchema": {
+     "properties": {
+      "height_mm": {
+       "title": "Height Mm",
+       "type": "number"
+      },
+      "material": {
+       "title": "Material",
+       "type": "string"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "width_mm": {
+       "title": "Width Mm",
+       "type": "number"
+      }
+     },
+     "required": [
+      "name",
+      "material",
+      "width_mm",
+      "height_mm"
+     ],
+     "title": "add_rectangular_sectionArguments",
+     "type": "object"
+    },
+    "name": "add_rectangular_section"
+   },
+   {
+    "description": "Add a structural point (node). X/Y horizontal, Z vertical up.",
+    "inputSchema": {
+     "properties": {
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "x_mm": {
+       "title": "X Mm",
+       "type": "number"
+      },
+      "y_mm": {
+       "title": "Y Mm",
+       "type": "number"
+      },
+      "z_mm": {
+       "title": "Z Mm",
+       "type": "number"
+      }
+     },
+     "required": [
+      "name",
+      "x_mm",
+      "y_mm",
+      "z_mm"
+     ],
+     "title": "add_nodeArguments",
+     "type": "object"
+    },
+    "name": "add_node"
+   },
+   {
+    "description": "Add a straight 1D beam between two existing nodes.",
+    "inputSchema": {
+     "properties": {
+      "cross_section": {
+       "title": "Cross Section",
+       "type": "string"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "node_a": {
+       "title": "Node A",
+       "type": "string"
+      },
+      "node_b": {
+       "title": "Node B",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name",
+      "node_a",
+      "node_b",
+      "cross_section"
+     ],
+     "title": "add_beamArguments",
+     "type": "object"
+    },
+    "name": "add_beam"
+   },
+   {
+    "description": "Add a fully-restrained (all 6 DOFs) support on a node.",
+    "inputSchema": {
+     "properties": {
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "node": {
+       "title": "Node",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name",
+      "node"
+     ],
+     "title": "add_fixed_supportArguments",
+     "type": "object"
+    },
+    "name": "add_fixed_support"
+   },
+   {
+    "description": "Add a pinned support — translations restrained, rotations free.",
+    "inputSchema": {
+     "properties": {
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "node": {
+       "title": "Node",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name",
+      "node"
+     ],
+     "title": "add_pinned_supportArguments",
+     "type": "object"
+    },
+    "name": "add_pinned_support"
+   },
+   {
+    "description": "Add a roller — rigid only in direction (X, Y, or Z), free elsewhere.",
+    "inputSchema": {
+     "properties": {
+      "direction": {
+       "default": "Z",
+       "title": "Direction",
+       "type": "string"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "node": {
+       "title": "Node",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name",
+      "node"
+     ],
+     "title": "add_roller_supportArguments",
+     "type": "object"
+    },
+    "name": "add_roller_support"
+   },
+   {
+    "description": "Add a load group. kind: Permanent, Variable, Accidental, Moving (traffic), Tensioning, Fire or Seismic.",
+    "inputSchema": {
+     "properties": {
+      "kind": {
+       "default": "Permanent",
+       "title": "Kind",
+       "type": "string"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name"
+     ],
+     "title": "add_load_groupArguments",
+     "type": "object"
+    },
+    "name": "add_load_group"
+   },
+   {
+    "description": "Add a load case inside a group. kind: Standard or SelfWeight (permanent cases only).\n\n        A variable or accidental Standard case is stored as SCIA's Static type (the result's kind says so).\n        action_type follows the group (Permanent/Variable/...) unless given (Permanent, Variable or Accidental).\n        duration (Long, Medium, Short, Instantaneous) is for a variable case only; Short when not given.",
+    "inputSchema": {
+     "properties": {
+      "action_type": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Action Type"
+      },
+      "duration": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Duration"
+      },
+      "group": {
+       "title": "Group",
+       "type": "string"
+      },
+      "kind": {
+       "default": "Standard",
+       "title": "Kind",
+       "type": "string"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name",
+      "group"
+     ],
+     "title": "add_load_caseArguments",
+     "type": "object"
+    },
+    "name": "add_load_case"
+   },
+   {
+    "description": "Add a uniform line load on a beam, in kN/m. For gravity-downward, use direction='Z' with NEGATIVE magnitude.",
+    "inputSchema": {
+     "properties": {
+      "beam": {
+       "title": "Beam",
+       "type": "string"
+      },
+      "direction": {
+       "default": "Z",
+       "title": "Direction",
+       "type": "string"
+      },
+      "load_case": {
+       "title": "Load Case",
+       "type": "string"
+      },
+      "magnitude_kn_per_m": {
+       "title": "Magnitude Kn Per M",
+       "type": "number"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name",
+      "beam",
+      "load_case",
+      "magnitude_kn_per_m"
+     ],
+     "title": "add_line_loadArguments",
+     "type": "object"
+    },
+    "name": "add_line_load"
+   },
+   {
+    "description": "Return (x, y, z) of a node in mm from the in-memory ADM model.\n\n        Use this to verify update_node landed (or to inspect any node's\n        coordinates without scrolling around in SCIA).\n        ",
+    "inputSchema": {
+     "properties": {
+      "name": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name"
+     ],
+     "title": "get_node_positionArguments",
+     "type": "object"
+    },
+    "name": "get_node_position"
+   },
+   {
+    "description": "Low-level: trigger SCIA's internal engine->store refresh.\n\n        NOTE: the OpenAPI is push-only — this does NOT read SCIA's model back\n        into the in-memory ADM (verified against v24). get_node_position /\n        model_summary still reflect what was pushed, not an independent re-read.\n        A model the API did not build cannot be read through it.",
+    "inputSchema": {
+     "properties": {},
+     "title": "refresh_from_sciaArguments",
+     "type": "object"
+    },
+    "name": "refresh_from_scia"
+   },
+   {
+    "description": "Return item count + names of everything currently in the in-memory ADM model.",
+    "inputSchema": {
+     "properties": {},
+     "title": "model_summaryArguments",
+     "type": "object"
+    },
+    "name": "model_summary"
+   },
+   {
+    "description": "Move an existing node to new coordinates. Best-effort rollback if the\n        write throws; the new geometry is validated later when SCIA meshes.\n        On failure the response includes `dependent_beams`: every beam that\n        references this node, so you can plan a re-route or delete.\n        After a successful call, just call run_analysis — the mesh re-generates\n        automatically.",
+    "inputSchema": {
+     "properties": {
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "x_mm": {
+       "title": "X Mm",
+       "type": "number"
+      },
+      "y_mm": {
+       "title": "Y Mm",
+       "type": "number"
+      },
+      "z_mm": {
+       "title": "Z Mm",
+       "type": "number"
+      }
+     },
+     "required": [
+      "name",
+      "x_mm",
+      "y_mm",
+      "z_mm"
+     ],
+     "title": "update_nodeArguments",
+     "type": "object"
+    },
+    "name": "update_node"
+   },
+   {
+    "description": "Delete an ADM object. Refuses if dependents exist (returns blockers).\n        Pass cascade=True to delete dependents recursively.",
+    "inputSchema": {
+     "properties": {
+      "cascade": {
+       "default": false,
+       "title": "Cascade",
+       "type": "boolean"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name"
+     ],
+     "title": "delete_objectArguments",
+     "type": "object"
+    },
+    "name": "delete_object"
+   },
+   {
+    "description": "Adjust the magnitude of an existing line load (kN/m).",
+    "inputSchema": {
+     "properties": {
+      "magnitude_kn_per_m": {
+       "title": "Magnitude Kn Per M",
+       "type": "number"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name",
+      "magnitude_kn_per_m"
+     ],
+     "title": "set_line_load_magnitudeArguments",
+     "type": "object"
+    },
+    "name": "set_line_load_magnitude"
+   },
+   {
+    "description": "Swap the cross-section of an existing curve member to one already in the model.",
+    "inputSchema": {
+     "properties": {
+      "cross_section": {
+       "title": "Cross Section",
+       "type": "string"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name",
+      "cross_section"
+     ],
+     "title": "set_member_cross_sectionArguments",
+     "type": "object"
+    },
+    "name": "set_member_cross_section"
+   },
+   {
+    "description": "Re-route a beam between two existing nodes. Try-or-rollback.",
+    "inputSchema": {
+     "properties": {
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "node_a": {
+       "title": "Node A",
+       "type": "string"
+      },
+      "node_b": {
+       "title": "Node B",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name",
+      "node_a",
+      "node_b"
+     ],
+     "title": "set_member_endpointsArguments",
+     "type": "object"
+    },
+    "name": "set_member_endpoints"
+   },
+   {
+    "description": "Launch SCIA Engineer. visible=false (default) runs it minimized without stealing focus.",
+    "inputSchema": {
+     "properties": {
+      "visible": {
+       "default": false,
+       "title": "Visible",
+       "type": "boolean"
+      }
+     },
+     "title": "launch_sciaArguments",
+     "type": "object"
+    },
+    "name": "launch_scia"
+   },
+   {
+    "description": "Open a copy of LLSM's start model in SCIA and push the current in-memory ADM model into it.\n\n        Returns calc_estimate_s: tell the engineer roughly how long run_analysis takes. Without a start model\n        on this computer the model goes into SCIA's empty file and cannot be calculated (warning says how).\n        stability_note: LLSM holds a support in more directions so the model cannot twist or swing (no load\n        acts there, the forces do not change); say it in one sentence. cannot_calculate: a mechanism.\n        not_landed: SCIA did not take the model in; LLSM closed its SCIA and kept the model: call launch_scia,\n        then push_model again (also from run_analysis).\n        After edits, do NOT call this again — the edit tools auto-propagate; just call run_analysis.",
+    "inputSchema": {
+     "properties": {},
+     "title": "push_modelArguments",
+     "type": "object"
+    },
+    "name": "push_model"
+   },
+   {
+    "description": "Calculate the pushed model: SCIA meshes it and its batch program calculates a saved copy.\n\n        ok is true only when SCIA's results came back. status \"running\" (ok null): call run_analysis again,\n        each call waits up to 4 minutes. needs_confirmation: the calculation is long; ask the engineer, then\n        call again with confirm=true. ok false with calculated false: tell the engineer the error text and do\n        not call the result tools. unstable: the model can move (a mechanism); say what can move and ask which\n        support to add. stale: the model changed meanwhile; call run_analysis again.",
+    "inputSchema": {
+     "properties": {
+      "confirm": {
+       "default": false,
+       "title": "Confirm",
+       "type": "boolean"
+      }
+     },
+     "title": "run_analysisArguments",
+     "type": "object"
+    },
+    "name": "run_analysis"
+   },
+   {
+    "description": "Internal forces (N, Vy, Vz, Mx, My, Mz) of a member for a load case, from the last run_analysis.\n\n        values_kN_kNm: per magnitude in kN / kNm at positions_m (metres along the member). The sections are\n        those SCIA exports: the member ends and the extremes, not every section. Show them as a table.\n        ",
+    "inputSchema": {
+     "properties": {
+      "beam": {
+       "title": "Beam",
+       "type": "string"
+      },
+      "load_case": {
+       "title": "Load Case",
+       "type": "string"
+      }
+     },
+     "required": [
+      "beam",
+      "load_case"
+     ],
+     "title": "get_beam_inner_forcesArguments",
+     "type": "object"
+    },
+    "name": "get_beam_inner_forces"
+   },
+   {
+    "description": "Deflections of a member for a load case, from the last run_analysis.\n\n        uz_mm (global Z, up positive) and rotations_mrad at positions_m, the sections SCIA exports; model_extreme\n        is the largest vertical deflection in the model for that case. Given only when every material has a\n        grade; otherwise the answer names the material without one.\n        ",
+    "inputSchema": {
+     "properties": {
+      "beam": {
+       "title": "Beam",
+       "type": "string"
+      },
+      "load_case": {
+       "title": "Load Case",
+       "type": "string"
+      }
+     },
+     "required": [
+      "beam",
+      "load_case"
+     ],
+     "title": "get_beam_deflectionArguments",
+     "type": "object"
+    },
+    "name": "get_beam_deflection"
+   },
+   {
+    "description": "Wait (at most 4 minutes) for a print started by report_write, and return where it is.\n\n        status \"running\" (ok is null: not known yet): call again. status \"done\": the full result. Trust only `ok`, `chapters`\n        (results tables written / expected / empty / old type, and classes without combinations) and\n        `problems`; report `outputs` to the engineer. A report made before SCIA 17 prints no results:\n        then `ok` is false and the problems say what to do.",
+    "inputSchema": {
+     "properties": {
+      "job": {
+       "title": "Job",
+       "type": "string"
+      },
+      "wait_s": {
+       "default": 240,
+       "title": "Wait S",
+       "type": "number"
+      }
+     },
+     "required": [
+      "job"
+     ],
+     "title": "report_statusArguments",
+     "type": "object"
+    },
+    "name": "report_status"
+   },
+   {
+    "description": "What is in a SAVED SCIA model (.esa) the engineer made, read from the file: SCIA not needed, nothing written. Use it for questions like 'welke combinaties zitten er in brug.esa', 'met welke factor zit BG06-3 in de BGT-freq combinaties', 'welke opleggingen/scharnieren', 'wat staat er in BG13'. part: overview (default: counts, combination names per kind, result classes, groups), combinations (factor per load case; filters name = part of the name or a glob, kind = ULS/UGT, SLS/BGT, linear, envelope or a SCIA type name, cases = names, globs like 'BG06-*' or a range 'BG06-1..BG06-18' / 'BG06-1 t/m BG06-18'), result_classes, supports (point supports, hinges, line hinges, line supports per member; name filters), loads (per case counts; with cases: every load and its value), cases. Combinations SCIA made itself ('<name>.1' copies, expanded EN combinations) are left out unless include_generated. Answer only from what it returns: say what it lists under not_read, names_only, warnings, left_out and filters_ignored. A model of several hundred MB takes up to a minute the first time; follow-up questions on the same file are instant.",
+    "inputSchema": {
+     "properties": {
+      "cases": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Cases"
+      },
+      "include_generated": {
+       "default": false,
+       "title": "Include Generated",
+       "type": "boolean"
+      },
+      "kind": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Kind"
+      },
+      "model_path": {
+       "title": "Model Path",
+       "type": "string"
+      },
+      "name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Name"
+      },
+      "part": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Part"
+      }
+     },
+     "required": [
+      "model_path"
+     ],
+     "title": "model_contentsArguments",
+     "type": "object"
+    },
+    "name": "model_contents"
+   },
+   {
+    "description": "Close SCIA and clean up. Call at end of workflow or on fatal error.",
+    "inputSchema": {
+     "properties": {},
+     "title": "close_sciaArguments",
+     "type": "object"
+    },
+    "name": "close_scia"
+   }
+  ]
+ }
+}

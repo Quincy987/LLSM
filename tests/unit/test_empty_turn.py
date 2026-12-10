@@ -128,11 +128,12 @@ def _backend(monkeypatch, turns, seen, module="openai_compatible_backend"):
     monkeypatch.setattr(mod, "invoke_tool",
                         lambda name, args, ctx, cb, verbose=False:
                         calls.append(name) or {"ok": True})
+    from tests.unit.conftest import FakeTools
     if module == "openai_compatible_backend":
         b = mod.OpenAICompatibleBackend(base_url="http://127.0.0.1:1/v1", api_key="x",
-                                        tools_enabled=True, verbose=False)
+                                        tools_enabled=True, verbose=False, tool_client=FakeTools())
     else:
-        b = mod.OpenAIBackend(api_key="x", tools_enabled=True, verbose=False)
+        b = mod.OpenAIBackend(api_key="x", tools_enabled=True, verbose=False, tool_client=FakeTools())
     return b, calls
 
 
@@ -205,8 +206,9 @@ def test_gemini_empty_turn_gives_a_message_without_nudging(monkeypatch):
             self.models = _Models()
 
     monkeypatch.setattr(gb.genai, "Client", _Client)
-    monkeypatch.setattr(gb, "to_gemini_tools", lambda: [])
-    b = gb.GeminiBackend(api_key="x", tools_enabled=True, verbose=False)
+    monkeypatch.setattr(gb, "to_gemini_tools", lambda specs: [])
+    from tests.unit.conftest import FakeTools
+    b = gb.GeminiBackend(api_key="x", tools_enabled=True, verbose=False, tool_client=FakeTools())
     reply = b.chat("hoi")
     assert reply.startswith("[ERROR] The model stopped without an answer after 0 tool calls")
     assert len(requests) == 1

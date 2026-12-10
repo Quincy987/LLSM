@@ -108,6 +108,7 @@ from .llm.anthropic_backend import AnthropicBackend
 from .llm.anthropic_backend import DEFAULT_MODEL as _ANTHROPIC_DEFAULT_MODEL
 from .llm.claude_code_backend import ClaudeCodeBackend
 from .llm.claude_code_backend import DEFAULT_MODEL as _CLAUDE_CODE_DEFAULT_MODEL
+from .llm.tool_client import ToolClient
 from .scia.loader import load as load_scia
 
 
@@ -226,6 +227,9 @@ class LlsmPanel:
         self._dev_mode = dev_mode
         self._mcp_handle = None  # mcp_supervisor.McpHandle | None
         self._mcp_status = "unknown"  # "up" | "down" | "unknown"
+        # The chat-window backends' connection to that server (llm.tool_client), and the handle it is for.
+        self._tool_client = None
+        self._tool_client_handle = None
         self._mcp_ping_fails = 0  # consecutive failures since last success
         self._mcp_last_restart = 0.0  # time.monotonic() of last auto-restart
         self._mcp_restart_count = 0  # total auto-restarts this session
@@ -385,8 +389,8 @@ class LlsmPanel:
         """True if the active conversation is still the one chat was started in.
 
         ClaudeCodeBackend.cancel() kills the subprocess so its reply never
-        arrives, but AnthropicBackend.cancel() is a no-op — the api request
-        finishes, the worker thread enqueues the reply, and without this
+        arrives, but AnthropicBackend.cancel() cannot abort a request already
+        sent — it finishes, the worker thread may enqueue the reply, and without this
         guard the Tk dispatch would write that reply into whichever
         conversation is now active.
         """
@@ -525,11 +529,11 @@ class LlsmPanel:
     # -------- MCP supervisor lifecycle --------
 
     def _start_mcp_server(self):
-        """Connect to a running supervisor (Item 7) or spawn a fresh one."""
-        if self._backend_kind != "claude-code":
-            self._sysline("backend=api: persistent MCP server not started")
-            return
+        """Connect to a running supervisor (Item 7) or spawn a fresh one.
 
+        Every backend uses it: Claude Code through the CLI, the chat-window backends (Anthropic API,
+        OpenAI, Gemini, local models) through `tool_client()`. SCIA lives in that server only.
+        """
         # Item 7: try connect_to_existing first.
         if self._connect_existing:
             try:
@@ -563,6 +567,31 @@ class LlsmPanel:
             self._sysline(f"MCP server failed to start: {type(exc).__name__}: {exc}")
             self._mcp_handle = None
         self._refresh_status_bar()
+
+    def tool_client(self):
+        """The chat-window backends' connection to the tool server; None when the server is not up.
+
+        One connection per server: a restart (new handle, new token) gets a new one. It connects on
+        first use, so this never blocks the Tk thread.
+        """
+        handle = self._mcp_handle
+        if handle is None:
+            return None
+        if self._tool_client is None or self._tool_client_handle is not handle:
+            self._drop_tool_client()
+            self._tool_client = ToolClient.http(handle.url, handle.shutdown_token)
+            self._tool_client_handle = handle
+        return self._tool_client
+
+    def _drop_tool_client(self, wait: bool = False) -> None:
+        """Close the connection to the tool server (off the Tk thread unless `wait`)."""
+        client, self._tool_client, self._tool_client_handle = self._tool_client, None, None
+        if client is None:
+            return
+        if wait:
+            client.close()
+        else:
+            threading.Thread(target=client.close, name="llsm-tool-client-close", daemon=True).start()
 
     # -------- Health ping (Item 5) --------
 
@@ -662,6 +691,7 @@ class LlsmPanel:
                 except Exception as exc:
                     print(f"[panel] force_kill during restart failed: {exc}", file=sys.stderr)
                 self._mcp_handle = None
+            self._drop_tool_client()
             # Respawn.
             try:
                 self._mcp_handle = mcp_supervisor.spawn(verbose=True)
@@ -699,9 +729,6 @@ class LlsmPanel:
         the backend has no MCP layer. The watcher runs in its own thread;
         all callbacks are marshaled back here via `root.after(0, ...)`.
         """
-        if self._backend_kind != "claude-code":
-            self._sysline("--dev: backend=api has no MCP layer; hot-reload disabled")
-            return
         try:
             from .dev_watcher import _DevWatcher
         except ImportError as exc:
@@ -790,6 +817,7 @@ class LlsmPanel:
                 self._backend.cancel()
             except Exception:
                 pass
+        self._drop_tool_client(wait=True)
         # Tear down MCP supervisor.
         if self._mcp_handle is not None:
             try:
@@ -863,12 +891,9 @@ class LlsmPanel:
             command=self._on_toggle_tools_enabled,
         )
         tools.add_separator()
-        # Disabled when backend has no MCP layer (api / openai / gemini / etc.).
-        state = "normal" if self._backend_kind == "claude-code" else "disabled"
         tools.add_command(
             label="Restart MCP server  Ctrl+R",
             command=self._on_menu_restart_mcp,
-            state=state,
         )
         tools.add_separator()
         tools.add_command(label="Diagnose…", command=self._on_menu_diagnose)
@@ -906,8 +931,7 @@ class LlsmPanel:
                 self.root.bind_all(f"<Alt-KeyPress-{key}>",
                                    lambda e, mb=mb: self._post_menu(mb, e))
         # Keyboard shortcut for the restart action.
-        if self._backend_kind == "claude-code":
-            self.root.bind_all("<Control-r>", lambda e: (self._on_menu_restart_mcp(), "break"))
+        self.root.bind_all("<Control-r>", lambda e: (self._on_menu_restart_mcp(), "break"))
 
     def _post_menu(self, menubutton, event=None):
         """Open a menu-strip menu as a click would. Returns "break" for key bindings.
@@ -932,11 +956,6 @@ class LlsmPanel:
         respects the max-restarts kill switch (so stuck-in-a-loop bugs don't
         let the user spam restarts forever)."""
         if self._closing:
-            return
-        # api backend has no MCP layer - menu item is normally disabled, but
-        # guard here too in case it gets clicked via keyboard shortcut.
-        if self._backend_kind != "claude-code":
-            self._sysline("backend=api has no MCP server")
             return
         if self._mcp_handle is None:
             self._sysline("no MCP server to restart - try relaunching the panel")
@@ -1184,13 +1203,14 @@ class LlsmPanel:
             return
 
         # Cross-provider switch: confirm (one-time, suppressible), close the
-        # current backend, reset SCIA model state, auto-create a new
-        # conversation under the new (kind, model_id), swap to it.
+        # current backend, auto-create a new conversation under the new
+        # (kind, model_id), swap to it. SCIA and the model stay on the tool
+        # server, which every backend shares.
         if not self._confirm_provider_switch(backend_kind, model_id):
             return
 
         # Close the current backend so its resources (streaming HTTP,
-        # subprocess, ADM model) are released cleanly.
+        # subprocess) are released cleanly.
         old_backend = self._backend
         if old_backend is not None:
             try:

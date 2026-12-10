@@ -26,7 +26,9 @@ import threading
 import uuid
 from pathlib import Path
 
-from ..answer_rules import ANSWER_RULES
+# Runs ON TOP of the MCP server's instructions when the persistent server is in use. It lives with the
+# server's instructions (llsm.instructions) so every route gets the same text.
+from ..instructions import PERSISTENT_SYSTEM_PROMPT
 
 # A report print takes 10-15 min on a 36 MB model (calculate + XLSX + PDF), so a turn may run that
 # long. The CLI ends one MCP call after 300 s (seen on 2.1.318, MCP_TOOL_TIMEOUT did not change it),
@@ -50,28 +52,6 @@ def available_models():
         ModelRef("claude-code", "sonnet", display_name="Sonnet (latest)"),
         ModelRef("claude-code", "haiku",  display_name="Haiku (latest)"),
     ]
-
-# System-prompt snippet that runs ON TOP of the MCP server's instructions when
-# the persistent server is in use. Centralised here so this backend and
-# mcp_server.py don't drift on persistence/edit semantics.
-PERSISTENT_SYSTEM_PROMPT = (
-    "You are LLSM's structural assistant. This is a persistent session: SCIA "
-    "Engineer and the in-memory ADM model survive between your turns. The "
-    "panel manages SCIA's lifecycle — never try to close it. "
-    "On the FIRST turn, build the model from scratch with new_model + add_*, unless the engineer names a "
-    "saved model (.esa): then use the saved-model tools (model_contents, bedding_*, moving_load_*, report_*) on it. "
-    "On LATER turns, treat the user's request as an edit to the existing "
-    "model: prefer update_node, delete_object, set_line_load_magnitude, "
-    "set_member_cross_section, set_member_endpoints over a full rebuild. "
-    "After any edit, just call run_analysis — the mesh re-generates "
-    "automatically; do NOT call push_model again. "
-    "If delete_object returns blockers, delete those first or pass "
-    "cascade=True. If update_node fails, the response's dependent_beams "
-    "lists every beam that references the moved node — use it to plan "
-    "whether to reroute or delete those beams instead of retrying blindly. "
-    + ANSWER_RULES
-)
-
 
 _MCP_PREFIX = re.compile(r"^mcp__[^_]+(?:_[^_]+)*?__")
 
@@ -148,6 +128,7 @@ class ClaudeCodeBackend:
         on_session_rotated=None,  # callback(new_session_id: str) when we rotate
         on_orphan_cleanup=None,   # callback(session_id: str) -> int; kills orphan claudes
         on_tool_event=None,       # callback(phase, name, payload), as in tool_loop.invoke_tool
+        tool_client=None,         # llm.tool_client.ToolClient on the same server: the sidebar reads the model there
     ) -> None:
         self.model = model
         self.session_id = session_id or str(uuid.uuid4())
@@ -161,6 +142,7 @@ class ClaudeCodeBackend:
         self._on_session_rotated = on_session_rotated
         self._on_orphan_cleanup = on_orphan_cleanup
         self.on_tool_event = on_tool_event
+        self.tool_client = tool_client
         self._current_proc = None  # for Cancel button
 
     def _build_cmd(self, message: str) -> list[str]:
@@ -364,28 +346,11 @@ class ClaudeCodeBackend:
         return available_models()
 
     def model_snapshot(self) -> dict:
-        """Return an empty-but-conformant snapshot.
-
-        The real ADM model lives in the MCP subprocess we don't have
-        bidirectional access to from here. The panel sidebar shows zero
-        counts in claude-code mode — accepted degradation per the plan
-        (section 4: "Acceptable degradation: in claude-code mode the
-        sidebar may show counts only, not per-object detail").
-
-        A future improvement would be to issue an out-of-band MCP
-        `model_summary` call and parse the result; that needs a proper
-        MCP client which we don't have here yet.
-        """
-        return {
-            "materials":   [],
-            "sections":    [],
-            "nodes":       [],
-            "beams":       [],
-            "supports":    [],
-            "load_groups": [],
-            "load_cases":  [],
-            "loads":       [],
-        }
+        """The model on the MCP server the CLI uses, read through the panel's connection to it."""
+        from .tool_client import empty_snapshot
+        if self.tool_client is None:
+            return empty_snapshot()
+        return self.tool_client.snapshot()
 
     def close(self) -> None:
         # Subprocess-per-call; nothing persistent to close.
@@ -412,6 +377,7 @@ def build_backend(panel) -> "ClaudeCodeBackend":
     }
     if panel._mcp_handle is not None:
         kwargs["mcp_config_json"] = panel._mcp_handle.mcp_config_json
+        kwargs["tool_client"] = panel.tool_client()
 
     # ConversationStore is authoritative for session_id.
     conv_sid = (cur.session_id if cur else "") or ""

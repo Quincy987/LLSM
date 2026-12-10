@@ -1,4 +1,4 @@
-"""Google Gemini chat backend (chat-only in Phase A; tool-use in Phase B).
+"""Google Gemini chat backend. With tools on, it uses LLSM's tool server (`tool_client`), as every route does.
 
 Uses the new `google-genai` SDK (`from google import genai`). Streaming mode
 is used internally so cancel can break the response iteration cheaply (CR-3).
@@ -12,12 +12,14 @@ from typing import Any
 
 from google import genai
 
-from ..scia.tools import LlsmContext
+from ..instructions import chat_system_prompt
 from .base import CancelledError
 from .credentials import get_credential
+from .tool_client import empty_snapshot
 from .tool_loop import (
     MAX_TOOL_ITERATIONS,
     invoke_tool,
+    tools_for_turn,
     to_gemini_tools,
     extract_gemini_tool_calls,
     format_gemini_tool_result,
@@ -55,18 +57,6 @@ _SYSTEM_INSTRUCTION_CHAT_ONLY = (
     "SCIA directly. Answer the user's questions clearly and concisely."
 )
 
-_SYSTEM_INSTRUCTION_WITH_TOOLS = (
-    "You are LLSM, an AI assistant that drives SCIA Engineer to build and "
-    "analyse structural models from natural-language requests. You have SCIA "
-    "tools available. Workflow: new_model -> add_material -> "
-    "add_rectangular_section -> add_node(s) -> add_beam(s) -> add_*_support "
-    "-> add_load_group -> add_load_case -> add_line_load -> launch_scia -> "
-    "push_model -> run_analysis -> close_scia. "
-    "Units: lengths in mm; line loads in kN/m; Z is vertical (up positive); "
-    "for gravity-like downward loads use direction='Z' with NEGATIVE magnitude."
-)
-
-
 @dataclass
 class GeminiBackend:
     api_key: str | None = None
@@ -75,12 +65,14 @@ class GeminiBackend:
     verbose: bool = True
     on_tool_event: Any = None
     tools_enabled: bool = False
+    # LLSM's tool server (llm.tool_client.ToolClient). Owned by whoever made it: close() leaves it open.
+    tool_client: Any = None
 
     _client: Any = field(init=False)
     _messages: list[dict] = field(default_factory=list, init=False)
     _cancelled: threading.Event = field(default_factory=threading.Event, init=False)
     _stream_active: bool = field(default=False, init=False)
-    _ctx: LlsmContext = field(default_factory=LlsmContext, init=False)
+    _busy: bool = field(default=False, init=False)
 
     def __post_init__(self) -> None:
         key = self.api_key or get_credential("gemini", "api_key")
@@ -93,11 +85,17 @@ class GeminiBackend:
 
     def chat(self, user_message: str) -> str:
         self._cancelled.clear()
-        self._messages.append({"role": "user", "parts": [{"text": user_message}]})
-
-        if not self.tools_enabled:
-            return self._chat_no_tools()
-        return self._chat_with_tools()
+        self._busy = True
+        try:
+            self._messages.append({"role": "user", "parts": [{"text": user_message}]})
+            if not self.tools_enabled:
+                return self._chat_no_tools()
+            specs, note = tools_for_turn(self.tool_client)
+            if not specs:
+                return f"{note}\n\n{self._chat_no_tools()}"
+            return self._chat_with_tools(specs)
+        finally:
+            self._busy = False
 
     def _chat_no_tools(self) -> str:
         if self._cancelled.is_set():
@@ -127,7 +125,9 @@ class GeminiBackend:
         self._messages.append({"role": "model", "parts": [{"text": full}]})
         return full
 
-    def _chat_with_tools(self) -> str:
+    def _chat_with_tools(self, specs) -> str:
+        system = chat_system_prompt(self.tool_client.instructions)
+        tools = to_gemini_tools(specs)
         tool_calls_done = 0
         for _ in range(MAX_TOOL_ITERATIONS):
             if self._cancelled.is_set():
@@ -137,8 +137,8 @@ class GeminiBackend:
                     model=self.model,
                     contents=self._messages,
                     config={
-                        "system_instruction": _SYSTEM_INSTRUCTION_WITH_TOOLS,
-                        "tools": to_gemini_tools(),
+                        "system_instruction": system,
+                        "tools": tools,
                     },
                 )
             except Exception as exc:
@@ -178,7 +178,7 @@ class GeminiBackend:
                 if self._cancelled.is_set():
                     raise CancelledError()
                 result = invoke_tool(
-                    tc.name, tc.arguments, self._ctx,
+                    tc.name, tc.arguments, self.tool_client,
                     self.on_tool_event, verbose=self.verbose,
                 )
                 # Gemini wants tool results in a "user" role with function_response parts.
@@ -190,8 +190,10 @@ class GeminiBackend:
         return "[ERROR] Hit max tool-use iterations without a final response."
 
     def cancel(self) -> bool:
-        was_running = self._stream_active
+        was_running = self._busy or self._stream_active
         self._cancelled.set()
+        if self.tool_client is not None:
+            self.tool_client.cancel_pending()
         # Gemini's stream doesn't expose a close() handle; the cancelled flag
         # check on the next chunk breaks the loop. Mid-call abort is best-
         # effort, similar to Anthropic's between-iteration semantics.
@@ -228,25 +230,13 @@ class GeminiBackend:
         self._messages = msgs
 
     def close(self) -> None:
-        try:
-            self._ctx.close()
-        except Exception:
-            pass
+        """Nothing of its own to close: SCIA and the tool server are not this backend's."""
 
     def model_snapshot(self) -> dict:
-        empty = {k: [] for k in (
-            "materials", "sections", "nodes", "beams",
-            "supports", "load_groups", "load_cases", "loads",
-        )}
-        if not self.tools_enabled:
-            return empty
-        builder = getattr(self._ctx, "builder", None)
-        if builder is None:
-            return empty
-        try:
-            return builder.snapshot()
-        except Exception:
-            return empty
+        """The model on the tool server, for the sidebar; empty without tools."""
+        if not self.tools_enabled or self.tool_client is None:
+            return empty_snapshot()
+        return self.tool_client.snapshot()
 
 
 def build_backend(panel) -> GeminiBackend:
@@ -258,6 +248,7 @@ def build_backend(panel) -> GeminiBackend:
         verbose=False,
         on_tool_event=panel._on_tool_event_from_worker,
         tools_enabled=tools_enabled,
+        tool_client=panel.tool_client(),
     )
     if cur is not None:
         try:

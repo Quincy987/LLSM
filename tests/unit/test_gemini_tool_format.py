@@ -7,14 +7,17 @@ import pytest
 pytest.importorskip("google.genai")
 
 
-def test_to_gemini_tools_returns_one_tool_with_all_decls():
+def test_to_gemini_tools_returns_one_tool_with_all_decls(server_specs):
     from llsm.llm.tool_loop import to_gemini_tools
-    from llsm.llm.tools import TOOL_NAMES
-    tools = to_gemini_tools()
+    tools = to_gemini_tools(server_specs)
     assert len(tools) == 1
     decls = tools[0].function_declarations
     names = {d.name if hasattr(d, "name") else d["name"] for d in decls}
-    assert names == set(TOOL_NAMES)
+    assert names == {t.name for t in server_specs}
+    # The JSON schema goes in unchanged: nothing is converted by hand.
+    by_name = {d.name: d for d in decls}
+    schema = by_name["add_load_group"].parameters_json_schema
+    assert schema["properties"]["kind"]["enum"][0] == "Permanent"
 
 
 def test_extract_gemini_tool_calls_walks_parts():

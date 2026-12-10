@@ -47,3 +47,50 @@ def fake_keyring(monkeypatch):
     fake_errors.PasswordDeleteError = _PasswordDeleteError
     monkeypatch.setitem(sys.modules, "keyring.errors", fake_errors)
     return store
+
+
+@pytest.fixture(scope="session")
+def server_specs():
+    """The tools LLSM's tool server offers (persistent mode), as every chat-window route gets them."""
+    pytest.importorskip("mcp")
+    from llsm.llm.tool_client import ToolClient
+    client = ToolClient.in_process("persistent")
+    try:
+        yield client.tools()
+    finally:
+        client.close()
+
+
+class FakeTools:
+    """A stand-in for llm.tool_client.ToolClient: two tools, fixed instructions, records calls."""
+
+    instructions = "SERVER INSTRUCTIONS"
+
+    def __init__(self, names=("new_model", "add_material")):
+        from llsm.llm.tool_client import ToolSpec
+        self.specs = [ToolSpec(n, f"{n} tool", {"type": "object", "properties": {}}) for n in names]
+        self.calls = []
+        self.cancelled = 0
+
+    def tools(self):
+        return list(self.specs)
+
+    def tool_names(self):
+        return {t.name for t in self.specs}
+
+    def call(self, name, args=None):
+        self.calls.append((name, args))
+        return {"ok": True}
+
+    def snapshot(self):
+        from llsm.llm.tool_client import empty_snapshot
+        return empty_snapshot()
+
+    def cancel_pending(self):
+        self.cancelled += 1
+        return False
+
+
+@pytest.fixture
+def fake_tools():
+    return FakeTools

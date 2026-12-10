@@ -94,10 +94,17 @@ def main() -> int:
     print(f"[llsm] loading SCIA DLLs...")
     load_scia()
 
-    kwargs = {"verbose": args.verbose}
+    from llsm.llm.tool_client import ToolClient
+    # The same tools and instructions as the panel's server, hosted here; closing it closes SCIA.
+    tools = ToolClient.in_process("one-shot")
+    kwargs = {"verbose": args.verbose, "tool_client": tools}
     if args.model:
         kwargs["model"] = args.model
-    backend = AnthropicBackend(**kwargs)
+    try:
+        backend = AnthropicBackend(**kwargs)
+    except Exception:
+        tools.close()
+        raise
 
     # Nudge the LLM about visibility if user asked
     if args.visible:
@@ -118,6 +125,7 @@ def main() -> int:
         return 1
     finally:
         backend.close()
+        tools.close()
 
 
 if __name__ == "__main__":
