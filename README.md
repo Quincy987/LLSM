@@ -19,7 +19,7 @@ Every release and what it changed: [`CHANGELOG.md`](CHANGELOG.md).
 - ✅ **What is in a saved model** (v0.3.22): combinations with their factor per load case, result classes, point supports, hinges, line hinges, line supports along piles and the loads per case, read from the file without SCIA. [`docs/verify/model-contents.md`](docs/verify/model-contents.md)
 - ✅ **Traffic by the toetsmodel's rules** (v0.3.13, v0.3.14): LM1 per notional lane at the plaatbruggen toetsmodel's positions, from a plain request that names the file. [`docs/verify/phase4-traffic-rules.md`](docs/verify/phase4-traffic-rules.md)
 - ✅ **Model builder fixes** (v0.3.15): a load case takes its action type from its group, duplicate names are refused. [`docs/verify/builder-rules.md`](docs/verify/builder-rules.md)
-- ✅ **Locally hosted models**: a local server's models are listed under Switch Model, a local chat has the same SCIA tools as Claude Code (it can edit the model it built and work on saved models), and a 35B model builds simple beam models; 7B models do not. [`docs/verify/local-models.md`](docs/verify/local-models.md), [`docs/verify/tool-parity.md`](docs/verify/tool-parity.md)
+- ✅ **Locally hosted models** (v0.3.19, v0.3.23): a local server's models are listed under Switch Model, a local chat has the same SCIA tools as Claude Code (it can edit the model it built and work on saved models), and a 35B model builds simple beam models; 7B models do not. [`docs/verify/local-models.md`](docs/verify/local-models.md), [`docs/verify/tool-parity.md`](docs/verify/tool-parity.md)
 
 ## Installation
 
