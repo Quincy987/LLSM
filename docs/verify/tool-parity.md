@@ -51,7 +51,7 @@ the result tools, so those numbers were made up (Claude Code called them every t
 
 | # | Check | Result |
 |---|---|---|
-| 1 | Unit tests | PASS: 688 passed (was 665 on main; new: tool parity, the client, the trial guard) |
+| 1 | Unit tests | PASS: 696 passed (was 665 on main; new: tool parity, the client, the trial guard, turns without tools) |
 | 2 | Tool list before/after (server of v0.3.22, `tests/unit/data/tool_list_v0.3.22.json`) | PASS: same 32/33 names, every description and both instruction texts identical; schemas only gained the allow-listed choices and argument descriptions (18 arguments). The order is now per topic. |
 | 3 | Local trial before/after, same server and settings | PASS: thinking off built 5 → 8 of 9, passed 2 → 8 of 9 (stop rule: at least 4); thinking on built 4 → 6 of 9, passed 0 → 6 of 9 (stop rule: at least 3) |
 | 4 | The trial left the engineer's files alone | PASS: `Documents\LLSM demo` identical before and after all trial runs (28 files: names, sizes, modified times); no SCIA or ESA_XML process; 18 saved-model questions: 1 call recorded each, 0 executed |
