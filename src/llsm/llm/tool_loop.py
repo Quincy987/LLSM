@@ -215,6 +215,60 @@ def invoke_tool(
     return result
 
 
+# ---------- History for a turn without tools ----------
+#
+# A turn without tools (tools off, or the tool server gone) must not send earlier tool calls and tool
+# results: Anthropic refuses tool blocks in a request that defines no tools, Gemini function calls
+# likewise. These keep only the text of the conversation, one message per turn of the same role.
+
+def _merged(turns: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
+    for role, text in turns:
+        if not text:
+            continue
+        if out and out[-1][0] == role:
+            out[-1] = (role, f"{out[-1][1]}\n\n{text}")
+        else:
+            out.append((role, text))
+    return out
+
+
+def text_only_openai(messages: list[dict]) -> list[dict]:
+    """OpenAI-format history without tool calls and tool results."""
+    turns = [(m["role"], m.get("content") or "") for m in messages
+             if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)]
+    return [{"role": role, "content": text} for role, text in _merged(turns)]
+
+
+def _block_text(block) -> str:
+    kind = block.get("type") if isinstance(block, dict) else getattr(block, "type", None)
+    if kind != "text":
+        return ""
+    return (block.get("text") if isinstance(block, dict) else getattr(block, "text", "")) or ""
+
+
+def text_only_anthropic(messages: list[dict]) -> list[dict]:
+    """Anthropic-format history with only its text blocks."""
+    turns = []
+    for m in messages:
+        content = m.get("content")
+        text = content if isinstance(content, str) else "\n".join(
+            t for t in (_block_text(b) for b in content or []) if t)
+        turns.append((m.get("role"), text))
+    return [{"role": role, "content": text} for role, text in _merged(turns)]
+
+
+def text_only_gemini(messages: list) -> list[dict]:
+    """Gemini-format history (dicts or SDK Content objects) with only its text parts."""
+    turns = []
+    for m in messages:
+        role = m.get("role") if isinstance(m, dict) else getattr(m, "role", None)
+        parts = m.get("parts") if isinstance(m, dict) else getattr(m, "parts", None)
+        texts = [(p.get("text") if isinstance(p, dict) else getattr(p, "text", None)) for p in parts or []]
+        turns.append((role, "\n".join(t for t in texts if t)))
+    return [{"role": role, "parts": [{"text": text}]} for role, text in _merged(turns)]
+
+
 # ---------- Anthropic tool format ----------
 
 def to_anthropic_tools(specs: list[ToolSpec]) -> list[dict]:
@@ -337,6 +391,9 @@ __all__ = [
     "TurnTools",
     "tools_for_turn",
     "invoke_tool",
+    "text_only_openai",
+    "text_only_anthropic",
+    "text_only_gemini",
     "to_anthropic_tools",
     "to_openai_tools",
     "extract_openai_tool_calls",

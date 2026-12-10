@@ -18,6 +18,7 @@ from .tool_client import empty_snapshot
 from .tool_loop import (
     MAX_TOOL_ITERATIONS,
     invoke_tool,
+    text_only_gemini,
     tools_for_turn,
     to_gemini_tools,
     extract_gemini_tool_calls,
@@ -102,7 +103,7 @@ class GeminiBackend:
         try:
             stream = self._client.models.generate_content_stream(
                 model=self.model,
-                contents=self._messages,
+                contents=text_only_gemini(self._messages),
                 config={"system_instruction": _SYSTEM_INSTRUCTION_CHAT_ONLY},
             )
         except Exception as exc:

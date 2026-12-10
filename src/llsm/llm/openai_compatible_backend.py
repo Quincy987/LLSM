@@ -27,6 +27,7 @@ from .tool_client import empty_snapshot
 from .tool_loop import (
     MAX_TOOL_ITERATIONS,
     invoke_tool,
+    text_only_openai,
     tools_for_turn,
     to_openai_tools,
     extract_openai_tool_calls,
@@ -211,7 +212,7 @@ class OpenAICompatibleBackend:
                 max_tokens=self.max_tokens,
                 messages=[
                     {"role": "system", "content": _SYSTEM_PROMPT_CHAT_ONLY},
-                    *self._messages,
+                    *text_only_openai(self._messages),
                 ],
                 stream=True,
             )

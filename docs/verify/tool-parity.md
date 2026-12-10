@@ -43,6 +43,9 @@ the result tools, so those numbers were made up (Claude Code called them every t
 - `llm/tools.py` (the second list, 19 tools) is gone; `tool_loop` converts the server's list per provider
   (Gemini gets the JSON schema as is, `parameters_json_schema`).
 - Esc works in every chat during a long tool call (the API backend had no cancel at all).
+- A turn without tools (tools off, or the server gone) sends only the conversation's text: Anthropic
+  refuses earlier tool blocks in a request without tool definitions, and Gemini function calls likewise
+  (unit tests with fake clients; `tests/unit/test_turn_without_tools.py`).
 
 ## Results
 
@@ -79,8 +82,8 @@ instructions, a fresh server and model per run.
 
 ```
                     built   passed   median s   median tool calls   largest request
-before (main)       5 / 9   2 / 9       64             40              8,798 tokens
-after (this build)  8 / 9   8 / 9       49             27             15,297 tokens
+before (main)       5 / 9   2 / 9       66             40              8,798 tokens
+after (this build)  8 / 9   8 / 9       48             27             15,297 tokens
 
 per request (built / passed):   ligger    portaal   doorgaand
 before                          3 / 1     1 / 1     1 / 0
@@ -109,7 +112,8 @@ after                           3 / 3     3 / 3     2 / 2
 - **Reply text:** 18 of 18 replies (both turns) only Latin script; 6 to 15 lines (the answer rules ask for at
   most 5). Main's replies were clean too with this model; the Chinese characters were seen with the
   colleague's Qwen4.
-- **Prompt size:** first request of a chat 3,029 → 8,018 tokens; the largest request 8,798 → 15,297 (a
+- **Prompt size** (before: from llama-server's log, main's trial does not record it; after: the token count
+  the server returned): first request of a chat 3,029 → 8,018 tokens; the largest request 8,798 → 15,297 (a
   continuous beam with its follow-up). At `-c 16384` that is nearly full; a longer chat would not fit.
 
 **Thinking on** (`--reasoning on`, `-c 32768`, same day; `before_main_think.json`, `after_think.json`):

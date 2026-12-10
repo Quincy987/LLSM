@@ -19,7 +19,9 @@ from anthropic import Anthropic
 
 from .base import CancelledError
 from .tool_client import empty_snapshot
-from .tool_loop import MAX_TOOL_ITERATIONS, invoke_tool, to_anthropic_tools, tools_for_turn
+from .tool_loop import (
+    MAX_TOOL_ITERATIONS, invoke_tool, text_only_anthropic, to_anthropic_tools, tools_for_turn,
+)
 
 
 DEFAULT_MODEL = "claude-sonnet-4-5-20250929"
@@ -134,7 +136,7 @@ class AnthropicBackend:
     def _chat_no_tools(self) -> str:
         response = self._client.messages.create(
             model=self.model, max_tokens=self.max_tokens,
-            system=_SYSTEM_PROMPT_CHAT_ONLY, messages=self._messages,
+            system=_SYSTEM_PROMPT_CHAT_ONLY, messages=text_only_anthropic(self._messages),
         )
         text = self._extract_text(response.content)
         self._messages.append({"role": "assistant", "content": text or "(no answer)"})
