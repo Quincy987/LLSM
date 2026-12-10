@@ -298,9 +298,11 @@ def fake_results(snap: dict, deflections: bool = True) -> tuple[dict, dict]:
     """Calculation results for the model as built, in the shape the export gives, and the governing values.
 
     Per load case and member: the line loads on it (kN/m) and its length give a moment at mid-span of
-    0.917 x qL²/8, end shears of 0.932 x qL/2 and a mid-span deflection of 2.37 x qL⁴/7900 mm, all with two
-    decimals: plausible, deterministic, and never a hand value. Returns (results, truth) with the governing
-    |My| (kNm) and |uz| (mm), signed as the results show them; deflection None when not given.
+    0.917 x qL²/8, end shears of 0.932 x qL/2 and a mid-span deflection of 2.37 x qL⁴/7900 mm, each times
+    (1 + total member length in m / 500), all with two decimals: plausible, deterministic, never a hand
+    value, and different after any edit (higher columns change the beam's numbers too). Returns
+    (results, truth) with the governing |My| (kNm) and |uz| (mm), signed as the results show them;
+    deflection None when not given.
     """
     beams = list(snap.get("beams", []))
     cases = [c["name"] for c in snap.get("load_cases", [])]
@@ -309,6 +311,7 @@ def fake_results(snap: dict, deflections: bool = True) -> tuple[dict, dict]:
         if load.get("kind", "line") == "line" and load.get("magnitude_kN_per_m") is not None:
             key = (load.get("case"), load.get("target"))
             q[key] = q.get(key, 0.0) + abs(float(load["magnitude_kN_per_m"]))
+    whole = 1 + sum(_length_m(snap, b) for b in beams) / 500  # the rest of the model changes every member
     results: dict = {}
     truth = {"moment_kNm": None, "moment_member": None, "moment_case": None,
              "deflection_mm": None, "deflection_member": None, "deflection_case": None}
@@ -317,9 +320,9 @@ def fake_results(snap: dict, deflections: bool = True) -> tuple[dict, dict]:
         for beam in beams:
             length = _length_m(snap, beam)
             load = q.get((case, beam["name"]), 0.0)
-            moment = round(_MOMENT_FACTOR * load * length ** 2 / 8, 2)  # kNm
-            shear = round(_SHEAR_FACTOR * load * length / 2, 2)  # kN
-            sag = round(_DEFLECTION_FACTOR * load * length ** 4 / 7900, 2)  # mm
+            moment = round(whole * _MOMENT_FACTOR * load * length ** 2 / 8, 2)  # kNm
+            shear = round(whole * _SHEAR_FACTOR * load * length / 2, 2)  # kN
+            sag = round(whole * _DEFLECTION_FACTOR * load * length ** 4 / 7900, 2)  # mm
             half = round(length / 2, 3)
             per_member[beam["name"]] = {
                 "forces": [{"dx_m": 0.0, "Vz": shear * 1e3, "My": 0.0},

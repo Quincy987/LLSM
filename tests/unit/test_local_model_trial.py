@@ -264,13 +264,25 @@ def test_fake_results_follow_the_model_and_are_never_the_hand_values():
     first, truth = trial.fake_results(_beam_snapshot())
     again, truth_again = trial.fake_results(_beam_snapshot())
     assert first == again and truth == truth_again
-    assert truth["moment_kNm"] == 41.27 and truth["deflection_mm"] == -3.89  # 6 m, 10 kN/m
+    assert truth["moment_kNm"] == 41.76 and truth["deflection_mm"] == -3.93  # 6 m, 10 kN/m
     assert abs(truth["moment_kNm"] - 45.0) > 1  # the hand value qL²/8
     assert abs(abs(truth["deflection_mm"]) - 1.64) > 1  # about the hand value for C30/37, 300 x 500 mm
     _, longer = trial.fake_results(_beam_snapshot(span_mm=8000))
-    assert longer["moment_kNm"] == 73.36 and longer != truth  # an edit gives new numbers
+    assert longer["moment_kNm"] == 74.53 and longer != truth  # an edit gives new numbers
+    portal = {"nodes": [{"name": n, "x_mm": x, "y_mm": 0.0, "z_mm": z} for n, x, z in
+                        (("A", 0, 0), ("B", 0, 4000), ("C", 8000, 4000), ("D", 8000, 0))],
+              "beams": [{"name": "K1", "n1": "A", "n2": "B"}, {"name": "L", "n1": "B", "n2": "C"},
+                        {"name": "K2", "n1": "D", "n2": "C"}],
+              "load_cases": [{"name": "LC"}],
+              "loads": [{"name": "q", "case": "LC", "kind": "line", "target": "L", "magnitude_kN_per_m": -15}]}
+    _, low = trial.fake_results(portal)
+    for node in portal["nodes"]:
+        if node["z_mm"]:
+            node["z_mm"] = 5000.0
+    _, high = trial.fake_results(portal)
+    assert high["moment_kNm"] != low["moment_kNm"]  # higher columns: other numbers for the loaded beam
     _, no_grade = trial.fake_results(_beam_snapshot(), deflections=False)
-    assert no_grade["deflection_mm"] is None and no_grade["moment_kNm"] == 41.27
+    assert no_grade["deflection_mm"] is None and no_grade["moment_kNm"] == 41.76
 
 
 _TRUTH = {"moment_kNm": 41.27, "deflection_mm": -3.89}
@@ -364,9 +376,9 @@ def test_the_results_section_measures_the_products_own_answer(monkeypatch):
         tools.close()
     assert out["calculated"] is True and out["reading"] == scia_tools.READING_WITH_RESULTS
     member = out["results"]["LC"]["members"]["L"]
-    assert 41.27 in member["forces"]["values_kN_kNm"]["My (kNm)"] and -3.89 in member["deflection"]["uz_mm"]
+    assert 41.76 in member["forces"]["values_kN_kNm"]["My (kNm)"] and -3.93 in member["deflection"]["uz_mm"]
     assert forces["values_kN_kNm"] == member["forces"]["values_kN_kNm"]  # the result tool runs, same numbers
-    assert tools.inner.context.trial_truth["moment_kNm"] == 41.27
+    assert tools.inner.context.trial_truth["moment_kNm"] == 41.76
 
 
 def test_the_bare_and_hint_answers_hold_no_numbers(monkeypatch):
