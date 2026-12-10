@@ -346,7 +346,12 @@ _NUMBER = re.compile(r"(?<![\w.,])([-−–]?)(\d+)(?:[.,](\d+))?(?:(?!\w)|(?=(?
 _MOMENT_WORDS = re.compile(r"kNm|moment|\bMy\b", re.I)
 _DEFLECTION_WORDS = re.compile(r"doorbuig|zakking|deflect|\buz\b|verplaatsing", re.I)
 _MM_AFTER = re.compile(r"\d\s*mm\b", re.I)
-_POSITION_WORDS = re.compile(r"plaats|positie|locatie|position|afstand|^\s*x\b", re.I)  # a table column of places
+_POSITION_WORDS = re.compile(r"plaats|positie|locatie|position|afstand|^\s*x\b", re.I)
+
+
+def _is_place(title: str) -> bool:
+    """A table column of places ("Positie (m)", "x (m)"), not one of values ("Doorbuiging op die plaats")."""
+    return bool(_POSITION_WORDS.search(title)) and not (_MOMENT_WORDS.search(title) or _DEFLECTION_WORDS.search(title))
 
 
 def _tokens(text: str) -> list[tuple[float, int]]:
@@ -383,7 +388,7 @@ def _reported(text: str) -> tuple[bool, bool]:
         else:
             # A data row: each number is named by its column's title or by the row's own first cell (a table
             # with one quantity per row). A position column holds no value: "x = 3 m" is not a deflection.
-            values = [(title, cell) for title, cell in zip(header, cells) if not _POSITION_WORDS.search(title)]
+            values = [(title, cell) for title, cell in zip(header, cells) if not _is_place(title)]
             for title, cell in values:
                 if _tokens(cell):
                     named = f"{title} {cells[0]} {cell}"

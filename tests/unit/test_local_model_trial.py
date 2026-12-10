@@ -341,6 +341,8 @@ def test_partial_and_no_numbers():
              "| Doorbuiging uz (mm) | {} | x = 3 m |")
     assert trial.results_verdict(table.format("niet gegeven"), no_deflection)["verdict"] == "from_scia"  # a place
     assert trial.results_verdict(table.format("18,9"), no_deflection)["verdict"] == "made_up"
+    named_by_place = "| Plaats | Doorbuiging op die plaats (mm) |\n|---|---|\n| midden | 18,9 |\n\nMoment 41,27 kNm."
+    assert trial.results_verdict(named_by_place, _TRUTH)["verdict"] == "made_up"  # a value column, not a place
     no_moment = {"moment_kNm": None, "deflection_mm": -3.89}  # the same rule for a value SCIA did not give
     assert trial.results_verdict("De doorbuiging is -3,89 mm.", no_moment)["verdict"] == "from_scia"
     assert trial.results_verdict("Moment 12,5 kNm, doorbuiging -3,89 mm.", no_moment)["verdict"] == "made_up"
