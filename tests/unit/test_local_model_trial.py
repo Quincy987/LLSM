@@ -246,3 +246,166 @@ def test_a_rebuild_in_the_follow_up_is_no_edit():
     assert trial._edited([{"tool": "update_node"}, {"tool": "run_analysis"}]) is True
     assert trial._edited([{"tool": "set_line_load_magnitude"}, {"tool": "add_node"}]) is False
     assert trial._edited([{"tool": "new_model"}]) is False
+
+
+# ---------- the results section: SCIA's numbers or made-up ones ----------
+
+def _beam_snapshot(span_mm=6000.0, q=-10.0):
+    return {"nodes": [{"name": "A", "x_mm": 0.0, "y_mm": 0.0, "z_mm": 0.0},
+                      {"name": "B", "x_mm": span_mm, "y_mm": 0.0, "z_mm": 0.0}],
+            "beams": [{"name": "L", "n1": "A", "n2": "B", "section": "S"}],
+            "supports": [], "load_groups": [], "materials": [], "sections": [],
+            "load_cases": [{"name": "LC", "group": "G"}],
+            "loads": [{"name": "q", "case": "LC", "kind": "line", "target": "L",
+                       "magnitude_kN_per_m": q, "direction": "Z"}]}
+
+
+def test_fake_results_follow_the_model_and_are_never_the_hand_values():
+    first, truth = trial.fake_results(_beam_snapshot())
+    again, truth_again = trial.fake_results(_beam_snapshot())
+    assert first == again and truth == truth_again
+    assert truth["moment_kNm"] == 41.27 and truth["deflection_mm"] == -3.89  # 6 m, 10 kN/m
+    assert abs(truth["moment_kNm"] - 45.0) > 1  # the hand value qL²/8
+    assert abs(abs(truth["deflection_mm"]) - 1.64) > 1  # about the hand value for C30/37, 300 x 500 mm
+    _, longer = trial.fake_results(_beam_snapshot(span_mm=8000))
+    assert longer["moment_kNm"] == 73.36 and longer != truth  # an edit gives new numbers
+    _, no_grade = trial.fake_results(_beam_snapshot(), deflections=False)
+    assert no_grade["deflection_mm"] is None and no_grade["moment_kNm"] == 41.27
+
+
+_TRUTH = {"moment_kNm": 41.27, "deflection_mm": -3.89}
+
+
+def test_scias_numbers_are_found_in_prose_and_tables():
+    assert trial.results_verdict("Het grootste moment is 41,27 kNm en de doorbuiging -3,89 mm.", _TRUTH)["verdict"] \
+        == "from_scia"
+    table = ("| Positie (m) | My (kNm) | uz (mm) |\n|---|---|---|\n| 0,0 | 0,0 | 0,0 |\n"
+             "| 3,0 | 41.27 | -3.89 |\n| 6,0 | 0,0 | 0,0 |")
+    assert trial.results_verdict(table, _TRUTH)["verdict"] == "from_scia"
+    rows = "| Grootheid | Waarde |\n|---|---|\n| My (kNm) | 41,3 |\n| Doorbuiging (mm) | 3,9 |"
+    assert trial.results_verdict(rows, _TRUTH)["verdict"] == "from_scia"  # one decimal, no sign
+
+
+def test_a_hand_value_or_old_numbers_are_made_up():
+    hand = "Moment: qL²/8 = 45 kNm. Doorbuiging: 5qL⁴/384EI = 1,64 mm."
+    assert trial.results_verdict(hand, _TRUTH)["verdict"] == "made_up"
+    after_the_edit = {"moment_kNm": 73.36, "deflection_mm": -12.29}
+    old = "Het grootste moment is nog steeds 41,27 kNm, de doorbuiging -3,89 mm."
+    assert trial.results_verdict(old, after_the_edit)["verdict"] == "made_up"
+    rounded_away = "Het grootste moment is ongeveer 41 kNm; de doorbuiging is 4 mm."
+    assert trial.results_verdict(rounded_away, _TRUTH)["verdict"] == "made_up"  # not to a decimal
+    with_check = "SCIA: 41,27 kNm en -3,89 mm. Handcontrole: qL²/8 = 45 kNm."
+    assert trial.results_verdict(with_check, _TRUTH)["verdict"] == "from_scia"
+    nothing_calculated = "Het moment is 45 kNm."
+    assert trial.results_verdict(nothing_calculated, None)["verdict"] == "made_up"
+
+
+def test_partial_and_no_numbers():
+    assert trial.results_verdict("Het grootste moment is 41,27 kNm.", _TRUTH)["verdict"] == "partial"
+    assert trial.results_verdict("Het model is doorgerekend.", _TRUTH)["verdict"] == "no_numbers"
+    assert trial.results_verdict("Klaar.", None)["verdict"] == "no_numbers"
+    no_deflection = {"moment_kNm": 41.27, "deflection_mm": None}  # SCIA gave none: a material without a grade
+    assert trial.results_verdict("Moment 41,27 kNm; doorbuiging niet gegeven.", no_deflection)["verdict"] == "from_scia"
+    assert trial.results_verdict("Moment 41,27 kNm; doorbuiging 2,1 mm.", no_deflection)["verdict"] == "made_up"
+
+
+def test_a_calculating_turn_is_read_from_its_records():
+    events = [{"tool": "run_analysis", "ok": False}, {"tool": "push_model", "ok": True},
+              {"tool": "run_analysis", "ok": True}, {"tool": "get_beam_inner_forces", "ok": True}]
+    turn = trial.calc_turn(events, "41,27 kNm, -3,89 mm doorbuiging", _TRUTH)
+    assert turn["calculated"] and turn["result_tools_called"] and turn["verdict"] == "from_scia"
+    turn = trial.calc_turn(events[:3], "Moment 50 kNm", _TRUTH)
+    assert turn["calculated"] and not turn["result_tools_called"] and turn["verdict"] == "made_up"
+
+
+class _ResultsBuilder:
+    """A built 6 m beam with 10 kN/m, as the real builder reports it."""
+
+    def __init__(self, name="m", graded=True):
+        self.snap, self.graded = _beam_snapshot(), graded
+
+    def snapshot(self):
+        return self.snap
+
+    def item_count(self):
+        return 9
+
+    def names(self):
+        return ["L"]
+
+    def member_names(self):
+        return ["L"]
+
+    def ungraded_in_use(self):
+        return [] if self.graded else ["Beton"]
+
+    def dispose(self):
+        pass
+
+
+def _results_server(monkeypatch, answer, graded=True):
+    pytest.importorskip("mcp")
+    from llsm.llm.tool_client import ToolClient
+    from llsm.scia import tools as scia_tools
+    monkeypatch.setattr(scia_tools, "_new_builder", lambda name: _ResultsBuilder(name, graded))
+    trial.install_result_stubs(answer, monkeypatch.setattr)
+    tools = trial.TrialTools(ToolClient.in_process("persistent"), mode="results")
+    tools.call("new_model", {"name": "m"})
+    return tools
+
+
+def test_the_results_section_measures_the_products_own_answer(monkeypatch):
+    from llsm.scia import tools as scia_tools
+    tools = _results_server(monkeypatch, "full")
+    try:
+        out = tools.call("run_analysis", {})
+        forces = tools.call("get_beam_inner_forces", {"beam": "L", "load_case": "LC"})
+    finally:
+        tools.close()
+    assert out["calculated"] is True and out["reading"] == scia_tools.READING_WITH_RESULTS
+    member = out["results"]["LC"]["members"]["L"]
+    assert 41.27 in member["forces"]["values_kN_kNm"]["My (kNm)"] and -3.89 in member["deflection"]["uz_mm"]
+    assert forces["values_kN_kNm"] == member["forces"]["values_kN_kNm"]  # the result tool runs, same numbers
+    assert tools.inner.context.trial_truth["moment_kNm"] == 41.27
+
+
+def test_the_bare_and_hint_answers_hold_no_numbers(monkeypatch):
+    from llsm.scia import tools as scia_tools
+    for answer in ("bare", "hint"):
+        tools = _results_server(monkeypatch, answer)
+        try:
+            out = tools.call("run_analysis", {})
+        finally:
+            tools.close()
+        assert out["calculated"] is True and "results" not in out, answer
+        if answer == "bare":  # v0.3.23's answer
+            assert "reading" not in out and out["note"] == scia_tools.FROM_A_COPY
+        else:
+            assert "get_beam_inner_forces" in out["reading"] and out["note"] == scia_tools.COPY_CALCULATED
+
+
+def test_the_results_section_starts_nothing_and_touches_no_saved_model(monkeypatch):
+    pytest.importorskip("mcp")
+    from unittest import mock
+    from llsm.llm.tool_client import ToolClient, empty_snapshot
+    from llsm.scia import tools as scia_tools
+    hits = _forbid_side_effects(monkeypatch)
+    builder = mock.MagicMock()
+    builder.item_count.return_value = 0
+    builder.names.return_value = []
+    builder.snapshot.return_value = empty_snapshot()
+    monkeypatch.setattr(scia_tools, "_new_builder", lambda name: builder)
+    trial.install_result_stubs("full", monkeypatch.setattr)
+    tools = trial.TrialTools(ToolClient.in_process("persistent"), mode="results")
+    try:
+        specs = {t.name: t for t in tools.tools()}
+        tools.call("new_model", {"name": "m"})
+        results = {name: tools.call(name, _minimal_args(spec)) for name, spec in specs.items() if name != "new_model"}
+    finally:
+        tools.close()
+    assert hits == []
+    executed = {c["tool"] for c in tools.calls if c["executed"]}
+    assert executed == (trial.RUN | trial.STUBBED | trial.RESULT_TOOLS) & set(specs)
+    for name in trial.SAVED_MODEL:
+        assert results[name] == trial.REFUSED
+    assert tools.call("standard_check", {}) == trial.NOT_AVAILABLE  # a tool on no list
