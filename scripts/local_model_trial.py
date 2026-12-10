@@ -463,9 +463,8 @@ def main(argv: list[str] | None = None) -> int:
           f"final answer); {built} of {len(rows)} built correctly.")
     if choice_rows:
         right = sum(c["choice_ok"] for c in choice_rows)
-        ran = sum(c["executed"] for c in choice_rows)
-        print(f"Saved-model questions: the first tool was right in {right} of {len(choice_rows)}; "
-              f"tools executed: {ran}.")
+        print(f"Saved-model questions: the first tool was right in {right} of {len(choice_rows)} "
+              f"(each stopped at that call; the guard does not run it).")
     print(f"Results: {out}")
     return 0 if total == len(rows) else 1
 

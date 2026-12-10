@@ -57,7 +57,7 @@ the result tools, so those numbers were made up (Claude Code called them every t
 | 1 | Unit tests | PASS: 697 passed (was 665 on main; new: tool parity, the client, the trial guard, turns without tools) |
 | 2 | Tool list before/after (server of v0.3.22, `tests/unit/data/tool_list_v0.3.22.json`) | PASS: same 32/33 names, every description and both instruction texts identical; schemas only gained the allow-listed choices and argument descriptions (18 arguments). The order is now per topic. |
 | 3 | Local trial before/after, same server and settings | PASS: thinking off built 5 → 8 of 9, passed 2 → 8 of 9 (stop rule: at least 4); thinking on built 4 → 6 of 9, passed 0 → 6 of 9 (stop rule: at least 3) |
-| 4 | The trial left the engineer's files alone | PASS: `Documents\LLSM demo` identical before and after all trial runs (28 files: names, sizes, modified times); no SCIA or ESA_XML process; 18 saved-model questions: 1 call recorded each, 0 executed |
+| 4 | The trial left the engineer's files alone | PASS: `Documents\LLSM demo` identical before and after all trial runs (28 files: names, sizes, modified times); no SCIA or ESA_XML process. The 18 saved-model questions each stopped at their first call, which the guard records and does not run (by design; its unit test shows ESA_XML, SCIA and the model lookup are never reached) |
 | 5 | Real SCIA, real panel, local route: build, calculate, edit in the same model | PASS for the route: edited the same model (no new model, no new start-model copy), SCIA open after the turn, nothing left after close. **Finding:** in 2 of 3 calculating turns the local model made up the result table instead of calling the result tools |
 | 6 | The same on the Claude Code route, plus a saved-model question | PASS: 45.0 / 80.0 kNm and 1.67 / 5.25 mm from SCIA (hand 45 / 80 kNm, 1.64 / 5.17 mm); `brugdek.esa` read |
 | 7 | Switch Claude Code → local mid-session | PASS: one server, one SCIA, the model still there and read by the local chat |
@@ -107,7 +107,7 @@ after                           3 / 3     3 / 3     2 / 2
   The one rebuild is doorgaand #1, whose model was already empty (see above): it built everything again
   with `add_*`. (A first version of the trial counted only `new_model`, which called that run an edit; the
   numbers here use the stricter rule, recomputed from the recorded calls.)
-- **Saved-model questions, first tool only (nothing executed):** 6 of 9 right. "Welke combinaties zitten er
+- **Saved-model questions, first tool only (stopped at that call):** 6 of 9 right. "Welke combinaties zitten er
   in brugdek.esa?" 3 of 3 `model_contents`. "Zet verkeersbelasting op brugdek.esa." 1 of 3: once
   `moving_load_preview` with `rule='toetsmodel'` and nothing else, once the same with the file name changed
   to `brug.esa`, once `model_contents` first (a look before writing; not what the instructions ask). "Maak
