@@ -14,7 +14,9 @@ import asyncio
 import concurrent.futures
 import copy
 import json
+import socket
 import threading
+import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import timedelta
@@ -27,6 +29,9 @@ SNAPSHOT_KEYS = ("materials", "sections", "nodes", "beams", "supports", "load_gr
 CALL_TIMEOUT_S = 300.0
 CONNECT_TIMEOUT_S = 30.0
 SNAPSHOT_TIMEOUT_S = 15.0
+# While a call waits, how often to check that the server is still there. The MCP HTTP transport does not
+# fail a request whose server went away: without this the call would wait for CALL_TIMEOUT_S.
+ALIVE_CHECK_S = 3.0
 
 UNREACHABLE = ("LLSM's tool server is not reachable ({detail}). Restart it with Tools > Restart MCP server, "
                "or restart the panel.")
@@ -101,10 +106,12 @@ class ToolClient:
     """Tools, instructions, calls and the model snapshot of one tool server."""
 
     def __init__(self, opener: Callable[[], AsyncContextManager], *, label: str,
-                 on_close: Callable[[], None] | None = None) -> None:
+                 on_close: Callable[[], None] | None = None,
+                 alive: Callable[[], bool] | None = None) -> None:
         self._opener = opener
         self.label = label
         self._on_close = on_close
+        self._alive = alive or (lambda: True)
         self._lock = threading.RLock()  # connecting and dropping the connection
         self._pending_lock = threading.Lock()  # the calls in flight: cancel must never wait on a connect
         self.context = None  # an in-process server's LlsmContext
@@ -135,7 +142,17 @@ class ToolClient:
                 async with streamable_http_client(url, http_client=http_client) as (read, write, _sid):
                     yield read, write
 
-        return cls(opener, label=url)
+        from urllib.parse import urlparse
+        where = urlparse(url)
+
+        def alive() -> bool:
+            try:
+                socket.create_connection((where.hostname, where.port), timeout=1.0).close()
+                return True
+            except OSError:
+                return False
+
+        return cls(opener, label=url, alive=alive)
 
     @classmethod
     def in_process(cls, mode: str = "one-shot", ctx=None) -> "ToolClient":
@@ -292,37 +309,55 @@ class ToolClient:
         return {t.name for t in self.tools()}
 
     def call(self, name: str, args: dict | None = None) -> dict:
-        """Run one tool and return its result dict. Never raises."""
-        for attempt in (1, 2):
-            try:
-                session = self._connect()
-            except ToolServerUnavailable as exc:
-                return {"ok": False, "error": UNREACHABLE.format(detail=exc)}
-            fut = asyncio.run_coroutine_threadsafe(
-                session.call_tool(name, args or {}, read_timeout_seconds=timedelta(seconds=CALL_TIMEOUT_S)),
-                self._loop)
+        """Run one tool and return its result dict. Never raises.
+
+        A connection found dead before the call is opened again once (`_connect`); a call whose server
+        goes away while it runs is not sent again: it ends at once with a plain "not reachable".
+        """
+        try:
+            session = self._connect()
+        except ToolServerUnavailable as exc:
+            return {"ok": False, "error": UNREACHABLE.format(detail=exc)}
+        hold = self._hold
+        fut = asyncio.run_coroutine_threadsafe(
+            session.call_tool(name, args or {}, read_timeout_seconds=timedelta(seconds=CALL_TIMEOUT_S)),
+            self._loop)
+        with self._pending_lock:
+            self._pending.add(fut)
+        try:
+            deadline = time.monotonic() + CALL_TIMEOUT_S + 15
+            next_check = time.monotonic() + ALIVE_CHECK_S
+            while True:
+                try:
+                    return _result_dict(fut.result(0.5))
+                except concurrent.futures.TimeoutError:
+                    pass
+                now = time.monotonic()
+                lost = hold is None or hold.done()
+                if not lost and now >= next_check:
+                    next_check = now + ALIVE_CHECK_S
+                    lost = not self._alive()
+                if lost:
+                    fut.cancel()
+                    with self._lock:
+                        self._drop()
+                    return {"ok": False, "error": UNREACHABLE.format(detail=f"the connection was lost during {name}")}
+                if now >= deadline:
+                    fut.cancel()
+                    return {"ok": False, "error": f"{name} gave no answer within {CALL_TIMEOUT_S:.0f} s."}
+        except concurrent.futures.CancelledError:
+            return {"ok": False, "cancelled": True,
+                    "error": "Stopped by the engineer. A step that SCIA had already started may still finish."}
+        except Exception as exc:
+            from mcp.shared.exceptions import McpError
+            if isinstance(exc, McpError):  # the server answered with an error (e.g. its own time-out)
+                return {"ok": False, "error": str(exc)}
+            with self._lock:
+                self._drop()
+            return {"ok": False, "error": UNREACHABLE.format(detail=f"{type(exc).__name__}: {exc}")}
+        finally:
             with self._pending_lock:
-                self._pending.add(fut)
-            try:
-                return _result_dict(fut.result(CALL_TIMEOUT_S + 15))
-            except concurrent.futures.CancelledError:
-                return {"ok": False, "cancelled": True,
-                        "error": "Stopped by the engineer. A step that SCIA had already started may still finish."}
-            except concurrent.futures.TimeoutError:
-                fut.cancel()
-                return {"ok": False, "error": f"{name} gave no answer within {CALL_TIMEOUT_S:.0f} s."}
-            except Exception as exc:
-                from mcp.shared.exceptions import McpError
-                if isinstance(exc, McpError):  # the server answered with an error (e.g. its own time-out)
-                    return {"ok": False, "error": str(exc)}
-                if attempt == 2:
-                    return {"ok": False, "error": UNREACHABLE.format(detail=f"{type(exc).__name__}: {exc}")}
-                with self._lock:
-                    self._drop()  # the connection broke: one reconnect, then the call once more
-            finally:
-                with self._pending_lock:
-                    self._pending.discard(fut)
-        return {"ok": False, "error": UNREACHABLE.format(detail="no connection")}
+                self._pending.discard(fut)
 
     def snapshot(self) -> dict:
         """The loaded model in the sidebar's shape; the empty shape when it cannot be read."""

@@ -132,3 +132,60 @@ def test_closing_an_in_process_client_closes_its_model(monkeypatch):
     client.close()
     assert closed == [1]
     assert client.call("model_summary", {})["ok"] is False  # closed for good
+
+
+_SLOW_SERVER = r'''
+import sys, time
+from mcp.server.fastmcp import FastMCP
+mcp = FastMCP("slow", host="127.0.0.1", port=int(sys.argv[1]))
+
+@mcp.tool()
+def quick() -> dict:
+    return {"ok": True}
+
+@mcp.tool()
+def slow() -> dict:
+    time.sleep(60)
+    return {"ok": True}
+
+mcp.run("streamable-http")
+'''
+
+
+def test_a_server_that_dies_during_a_call_is_said_within_seconds(tmp_path):
+    """The MCP HTTP transport never fails a request whose server went away; the client must notice."""
+    import socket
+    import subprocess
+    import sys
+    script = tmp_path / "slow_server.py"
+    script.write_text(_SLOW_SERVER, encoding="utf-8")
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    proc = subprocess.Popen([sys.executable, str(script), str(port)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    client = ToolClient.http(f"http://127.0.0.1:{port}/mcp", "token")
+    try:
+        deadline = time.monotonic() + 30
+        while True:
+            try:
+                assert client.call("quick", {}) == {"ok": True}
+                break
+            except AssertionError:
+                assert time.monotonic() < deadline, "the test server did not come up"
+                time.sleep(0.5)
+        answer = {}
+        worker = threading.Thread(target=lambda: answer.update(client.call("slow", {})))
+        worker.start()
+        time.sleep(1.5)
+        proc.kill()
+        killed = time.monotonic()
+        worker.join(20)
+        assert not worker.is_alive(), "the call kept waiting for a server that is gone"
+        assert time.monotonic() - killed < 10
+        assert answer["ok"] is False and "not reachable" in answer["error"]
+        later = client.call("quick", {})
+        assert later["ok"] is False and "not reachable" in later["error"]
+    finally:
+        proc.kill()
+        client.close()
