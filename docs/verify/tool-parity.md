@@ -174,7 +174,8 @@ This local model skipped them in two of three turns and wrote plausible-looking 
 plumbing is the same for every route (Claude Code called them every time, below); the route offers the
 tools and the instructions. Not fixed here: a sentence in `run_analysis`'s answer ("the numbers come only
 from get_beam_inner_forces / get_beam_deflection") would change what Claude Code is told and needs its
-own check on both routes.
+own check on both routes. **Followed up in t-740:** `run_analysis`'s answer now carries SCIA's numbers
+for a small model, measured on both routes (docs/verify/calc-results-in-answer.md).
 
 ### 6. The same on the Claude Code route
 
@@ -245,6 +246,10 @@ broken. The tools were sent (that request was 9,254 tokens); the model chose not
 
 ## Known and open
 
+- **Made-up results (the finding above):** addressed in t-740, docs/verify/calc-results-in-answer.md. The
+  calculation's answer carries SCIA's numbers for a model of up to 12 load cases x members (trial: made up
+  2 of 30 before, 0 of 30 after). Not a guarantee: a model can still ignore them, and nothing in the panel
+  shows SCIA's values next to the reply yet.
 - **Saved-model writers and LLSM's own SCIA.** `bedding_apply`, `moving_load_apply` and `report_write` go
   through `esa_xml.run_on_copy` → `assert_no_scia()` and refuse while LLSM's own SCIA is open, while the
   persistent instructions say not to close SCIA. This was already so on the Claude Code route and the local

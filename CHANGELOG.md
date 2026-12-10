@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **Een lokaal model verzint na het rekenen geen krachten en doorbuigingen meer (gemeten).** Het antwoord van een berekening bevatte geen getallen, terwijl de notitie erbij zei "deze getallen komen van een kopie"; een lokaal model sloeg daarna soms de resultaattools over en schreef zelf een tabel. Nu geeft de berekening zelf SCIA's uitkomsten mee: per belastinggeval en staaf de krachten in kN en kNm en de doorbuiging in mm, dezelfde getallen als `get_beam_inner_forces` en `get_beam_deflection`, met één zin dat alleen deze getallen gemeld mogen worden en een handberekening alleen als handberekening. Dat geldt voor een model tot 12 belastinggevallen x staven; een groter model krijgt geen getallen maar wel de opdracht de resultaattools aan te roepen. Een materiaal zonder kwaliteit: krachten wel, doorbuiging niet, met de reden. De uitleg van de tools en de werkinstructies zijn niet veranderd. Gemeten met hetzelfde lokale model (Qwen3.5-35B), 30 rekenbeurten per variant: met het oude antwoord 2 keer verzonnen, met de getallen in het antwoord 0 keer (en sneller: 23,5 s tegen 26,7 s, minder stappen). Met echte SCIA via het venster gaven alle 8 rekenbeurten SCIA's getallen (6 lokaal, 2 via Claude Code). **Let op:** 2 tegen 0 in 30 kan toeval zijn, en een model kan getallen die het krijgt nog steeds negeren; vertrouw krachten en doorbuigingen alleen als de stappen een berekening of resultaattool tonen. docs/verify/calc-results-in-answer.md
+- **Het proefscript voor lokale modellen meet nu ook verzonnen resultaten**: elke bouwvraag met "reken het door", daarna de vervolgvraag met "reken opnieuw", en per beurt of het antwoord SCIA's grootste moment en doorbuiging noemt of andere getallen. De berekening is nep (geen SCIA) maar gaat door LLSM's eigen code; `--results-answer bare` meet het oude antwoord ter vergelijking.
+
 ## v0.3.23 — Every route uses Claude Code's tools (2026-12-10)
 
 ### Changed
