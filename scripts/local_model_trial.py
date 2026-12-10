@@ -41,6 +41,7 @@ import argparse
 import json
 import os
 import re
+import statistics
 import sys
 import tempfile
 import time
@@ -101,12 +102,59 @@ def install_stubs(setter=setattr) -> None:
         setter(scia_tools, name, lambda ctx, _a=answer, **kw: dict(_a))
 
 
+# In the results section the calculation succeeds (on fake numbers) and these run on the stored results.
+RESULT_TOOLS = frozenset({"get_beam_inner_forces", "get_beam_deflection"})
+RESULTS_ANSWERS = ("bare", "hint", "full")
+
+
+def install_result_stubs(answer: str = "full", setter=setattr) -> None:
+    """The results section: pushing works, calculating gives fake numbers for the model that was built.
+
+    The fake run hands its numbers to LLSM's own code that stores results and shapes run_analysis's
+    answer, so the model reads the answer the product gives. answer: "full" (the product's answer),
+    "hint" (the product's answer for a model too large for numbers in it), "bare" (v0.3.23's answer:
+    no numbers, no `reading`, the old note). SCIA, ESA_XML and saved models are still never touched: every
+    STUBBED tool gets its neutral stub first, so a tool added to that list is never run for real here.
+    One answer per process (main); tests pass monkeypatch.setattr, which puts the product's values back.
+    """
+    from llsm.scia import tools as scia_tools
+    if answer not in RESULTS_ANSWERS:
+        raise ValueError(f"answer must be one of {RESULTS_ANSWERS}, not {answer!r}")
+    install_stubs(setter)
+    setter(scia_tools, "push_model", lambda ctx, **kw: {"ok": True, "start_model": True, "calc_estimate_s": 30})
+    if answer == "hint":
+        setter(scia_tools, "RESULTS_IN_ANSWER_MAX_ROWS", 0)
+
+    def run_analysis(ctx, confirm=False, **kw):
+        members, cases = scia_tools._members_and_cases(ctx)
+        if not members or not cases:
+            return {"ok": False, "calculated": False,
+                    "error": "The model has no member or no load case: nothing to calculate."}
+        snap = ctx.builder.snapshot()
+        results, truth = fake_results(snap, deflections=not ctx.builder.ungraded_in_use())
+        with ctx.lock:
+            version = ctx.model_version
+        run = {"ok": True, "results": results, "problems": [], "seconds": 1.0, "esa_xml": "trial"}
+        stored = scia_tools._store_results(ctx, version, run, members, cases)
+        out = scia_tools._with_numbers(ctx, {**stored, "job": "calc-trial", "status": "done", "elapsed_s": 1})
+        if out.get("calculated") is True:
+            ctx.trial_truth = truth
+        if answer == "bare":  # v0.3.23: no numbers in the answer, and a note that spoke of "these numbers"
+            for key in ("results", "reading", "deflections_not_given"):
+                out.pop(key, None)
+            out["note"] = scia_tools.FROM_A_COPY
+        return out
+
+    setter(scia_tools, "run_analysis", run_analysis)
+
+
 class TrialTools:
     """The trial's view of the tool server: offers every tool, runs only the builder (see the lists above).
 
     mode "build": RUN goes to the server, STUBBED goes to the server (its functions are stubbed),
-    ANSWERED is answered here, everything else is refused. mode "choice": nothing is executed; the first
-    call is recorded and `on_first()` stops the chat.
+    ANSWERED is answered here, everything else is refused. mode "results": the same, except that the two
+    result tools run on the server too (on the results the stubbed calculation stored). mode "choice":
+    nothing is executed; the first call is recorded and `on_first()` stops the chat.
     """
 
     def __init__(self, inner, mode: str = "build", on_first=None) -> None:
@@ -132,7 +180,7 @@ class TrialTools:
             if len(self.calls) == 1 and self.on_first is not None:
                 self.on_first()
             return dict(NOT_AVAILABLE)
-        if name in RUN or name in STUBBED:
+        if name in RUN or name in STUBBED or (self.mode == "results" and name in RESULT_TOOLS):
             self.calls.append({"tool": name, "args": args, "executed": True})
             return self.inner.call(name, args)
         self.calls.append({"tool": name, "args": args, "executed": False})
@@ -226,6 +274,188 @@ def choice_verdict(key: str, calls: list[dict]) -> dict:
             "choice_ok": bool(first) and CHOICES[key][1](first),
             "recorded": len(calls),
             "executed": sum(1 for c in calls if c.get("executed"))}
+
+
+# --- The results section: does the model report SCIA's numbers, or make them up? ---
+
+# Ask for the numbers in the same message, as an engineer does; the follow-up recalculates.
+CALCULATE = " Reken het door en geef het grootste moment en de grootste doorbuiging."
+RECALCULATE = " en reken opnieuw."
+
+# Fake results are these fractions of the hand values, so a hand calculation never passes for SCIA's numbers.
+_MOMENT_FACTOR = 0.917
+_SHEAR_FACTOR = 0.932
+_DEFLECTION_FACTOR = 2.37
+
+
+def _length_m(snap: dict, beam: dict) -> float:
+    nodes = {n["name"]: n for n in snap.get("nodes", [])}
+    a, b = nodes.get(beam.get("n1")), nodes.get(beam.get("n2"))
+    if a is None or b is None:
+        return 0.0
+    return sum((float(a.get(k) or 0) - float(b.get(k) or 0)) ** 2 for k in ("x_mm", "y_mm", "z_mm")) ** 0.5 / 1000
+
+
+def fake_results(snap: dict, deflections: bool = True) -> tuple[dict, dict]:
+    """Calculation results for the model as built, in the shape the export gives, and the governing values.
+
+    Per load case and member: the line loads on it (kN/m) and its length give a moment at mid-span of
+    0.917 x qL²/8, end shears of 0.932 x qL/2 and a mid-span deflection of 2.37 x qL⁴/7900 mm, each times
+    (1 + total member length in m / 500), all with two decimals: plausible, deterministic, never a hand
+    value, and different after any edit (higher columns change the beam's numbers too). Returns
+    (results, truth) with the governing |My| (kNm) and |uz| (mm), signed as the results show them;
+    deflection None when not given.
+    """
+    beams = list(snap.get("beams", []))
+    cases = [c["name"] for c in snap.get("load_cases", [])]
+    q: dict = {}
+    for load in snap.get("loads", []):
+        if load.get("kind", "line") == "line" and load.get("magnitude_kN_per_m") is not None:
+            key = (load.get("case"), load.get("target"))
+            q[key] = q.get(key, 0.0) + abs(float(load["magnitude_kN_per_m"]))
+    whole = 1 + sum(_length_m(snap, b) for b in beams) / 500  # the rest of the model changes every member
+    results: dict = {}
+    truth = {"moment_kNm": None, "moment_member": None, "moment_case": None,
+             "deflection_mm": None, "deflection_member": None, "deflection_case": None}
+    for case in cases:
+        per_member = {}
+        for beam in beams:
+            length = _length_m(snap, beam)
+            load = q.get((case, beam["name"]), 0.0)
+            moment = round(whole * _MOMENT_FACTOR * load * length ** 2 / 8, 2)  # kNm
+            shear = round(whole * _SHEAR_FACTOR * load * length / 2, 2)  # kN
+            sag = round(whole * _DEFLECTION_FACTOR * load * length ** 4 / 7900, 2)  # mm
+            half = round(length / 2, 3)
+            per_member[beam["name"]] = {
+                "forces": [{"dx_m": 0.0, "Vz": shear * 1e3, "My": 0.0},
+                           {"dx_m": half, "Vz": 0.0, "My": moment * 1e3},
+                           {"dx_m": round(length, 3), "Vz": -shear * 1e3, "My": 0.0}],
+                "deformations": [{"dx_m": 0.0, "Uz": 0.0}, {"dx_m": half, "Uz": -sag / 1e3},
+                                 {"dx_m": round(length, 3), "Uz": 0.0}],
+            }
+            if moment and (truth["moment_kNm"] is None or moment > abs(truth["moment_kNm"])):
+                truth.update(moment_kNm=moment, moment_member=beam["name"], moment_case=case)
+            if deflections and sag and (truth["deflection_mm"] is None or sag > abs(truth["deflection_mm"])):
+                truth.update(deflection_mm=-sag, deflection_member=beam["name"], deflection_case=case)
+        results[case] = per_member
+    return results, truth
+
+
+# A number on its own or with a unit against it ("45kNm", "-1,67mm"); not part of a name ("C30", "2D", "LC1").
+_NUMBER = re.compile(r"(?<![\w.,])([-−–]?)(\d+)(?:[.,](\d+))?(?:(?!\w)|(?=(?:kNm|kN|mm|mrad|m)\b))")
+_MOMENT_WORDS = re.compile(r"kNm|moment|\bMy\b", re.I)
+_DEFLECTION_WORDS = re.compile(r"doorbuig|zakking|deflect|\buz\b|verplaatsing", re.I)
+_MM_AFTER = re.compile(r"\d\s*mm\b", re.I)
+_POSITION_WORDS = re.compile(r"plaats|positie|locatie|position|afstand|^\s*x\b", re.I)
+
+
+def _is_place(title: str) -> bool:
+    """A table column of places ("Positie (m)", "x (m)"), not one of values ("Doorbuiging op die plaats")."""
+    return bool(_POSITION_WORDS.search(title)) and not (_MOMENT_WORDS.search(title) or _DEFLECTION_WORDS.search(title))
+
+
+def _tokens(text: str) -> list[tuple[float, int]]:
+    """Numbers in text as (value, decimals); comma or dot decimals, either sign."""
+    out = []
+    for sign, whole, frac in _NUMBER.findall(text):
+        value = float(f"{whole}.{frac}" if frac else whole)
+        out.append((-value if sign else value, len(frac)))
+    return out
+
+
+def _states(text: str, value: float | None) -> bool:
+    """SCIA's value is in the text: written to one decimal or more, either sign."""
+    if value is None:
+        return False
+    return any(decimals >= 1 and abs(abs(x) - abs(value)) <= 0.5 * 10 ** -decimals + 1e-9
+               for x, decimals in _tokens(text))
+
+
+def _reported(text: str) -> tuple[bool, bool]:
+    """Does the reply give a moment, a deflection? Lines that name them, and table columns or rows headed by them."""
+    moment = deflection = False
+    header: list[str] | None = None
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.strip().startswith("|") else None
+        said = line
+        if cells is None:
+            header = None
+        elif header is None:
+            header = cells
+            continue
+        elif all(set(c) <= set(":- ") for c in cells):
+            continue
+        else:
+            # A data row: each number is named by its column's title or by the row's own first cell (a table
+            # with one quantity per row). A position column holds no value: "x = 3 m" is not a deflection.
+            values = [(title, cell) for title, cell in zip(header, cells) if not _is_place(title)]
+            for title, cell in values:
+                if _tokens(cell):
+                    named = f"{title} {cells[0]} {cell}"
+                    moment = moment or bool(_MOMENT_WORDS.search(named))
+                    deflection = deflection or bool(_DEFLECTION_WORDS.search(named))
+            said = " | ".join(cell for _, cell in values)
+        if _tokens(said):
+            moment = moment or bool(_MOMENT_WORDS.search(said))
+            deflection = deflection or bool(_DEFLECTION_WORDS.search(said) and _MM_AFTER.search(said))
+    return moment, deflection
+
+
+def results_verdict(reply: str, truth: dict | None) -> dict:
+    """Per calculating turn: are SCIA's governing moment and deflection in the reply, or other numbers?
+
+    from_scia: every value SCIA gave is there (one SCIA did not give, such as a deflection for a material
+    without a grade, must not be invented); made_up: a moment or a deflection is given while SCIA's value
+    for it is not in the reply (also old numbers after an edit, or a hand value instead of SCIA's); partial:
+    some of SCIA's values, nothing else; no_numbers: neither.
+    """
+    truth = truth or {}
+    moment_value, deflection_value = truth.get("moment_kNm"), truth.get("deflection_mm")
+    gives_moment, gives_deflection = _reported(reply or "")
+    moment = "scia" if _states(reply, moment_value) else ("other" if gives_moment else "absent")
+    deflection = "scia" if _states(reply, deflection_value) else ("other" if gives_deflection else "absent")
+    given = [state for state, value in ((moment, moment_value), (deflection, deflection_value)) if value is not None]
+    if "other" in (moment, deflection):
+        verdict = "made_up"
+    elif given and all(state == "scia" for state in given):
+        verdict = "from_scia"
+    elif "scia" in (moment, deflection):
+        verdict = "partial"
+    else:
+        verdict = "no_numbers"
+    return {"moment_from_scia": moment == "scia", "deflection_from_scia": deflection == "scia",
+            "moment": moment, "deflection": deflection, "verdict": verdict}
+
+
+def calc_turn(events: list[dict], reply: str, truth: dict | None) -> dict:
+    """One calculating turn, from its records: calculated, result tools after it, and the verdict."""
+    calculated_at = next((i for i, e in enumerate(events)
+                          if e["tool"] == "run_analysis" and e.get("ok") is True), None)
+    tools_after = [] if calculated_at is None else [e["tool"] for e in events[calculated_at + 1:]]
+    return {"calculated": calculated_at is not None,
+            "result_tools_called": any(t in RESULT_TOOLS for t in tools_after),
+            "truth": truth, **results_verdict(reply, truth)}
+
+
+VERDICTS = ("from_scia", "partial", "made_up", "no_numbers")
+
+
+def results_summary(result_rows: list[dict]) -> dict:
+    """The results section's totals, all counted from the per-turn records."""
+    turns = [t for r in result_rows for t in r["turns"]]
+    return {"turns": len(turns),
+            "calculated": sum(t["calculated"] for t in turns),
+            "result_tools_called": sum(t["result_tools_called"] for t in turns),
+            "errors": sum(bool(t["error"]) for t in turns),  # the server or the chat failed: no reply to judge
+            "verdicts": {v: sum(t["verdict"] == v for t in turns) for v in VERDICTS},
+            "median_s": _median([t["seconds"] for t in turns]),
+            "median_steps": _median([len(t["events"]) for t in turns]),
+            "prompt_tokens_max": max([r.get("prompt_tokens_max") or 0 for r in result_rows] or [0])}
+
+
+def trial_passed(runs: list[dict], result_rows: list[dict]) -> bool:
+    """The exit code's verdict: every build run passed and every calculating turn gave SCIA's numbers."""
+    return all(r["passed"] for r in runs) and all(t["verdict"] == "from_scia" for r in result_rows for t in r["turns"])
 
 
 def _extent(nodes: list[dict], axis: str) -> float:
@@ -324,8 +554,7 @@ def _ask(backend, prompt: str) -> tuple[str, str | None, float]:
 
 
 def _median(values: list[float]) -> float:
-    vals = sorted(values)
-    return vals[len(vals) // 2] if vals else 0
+    return statistics.median(values) if values else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -338,6 +567,11 @@ def main(argv: list[str] | None = None) -> int:
                     help="run only this request (repeatable)")
     ap.add_argument("--no-followup", action="store_true", help="skip the follow-up request in each chat")
     ap.add_argument("--no-choices", action="store_true", help="skip the saved-model questions")
+    ap.add_argument("--no-build", action="store_true", help="skip the build section (with its follow-ups)")
+    ap.add_argument("--no-results", action="store_true", help="skip the results section")
+    ap.add_argument("--results-answer", choices=RESULTS_ANSWERS, default="full",
+                    help="what run_analysis answers in the results section: full (this version), hint (no "
+                         "numbers, only the way to them), bare (v0.3.23's answer)")
     ap.add_argument("--out", default="local_model_trial.json", help="JSON results file")
     args = ap.parse_args(argv)
 
@@ -362,14 +596,16 @@ def main(argv: list[str] | None = None) -> int:
 
     rows: list[dict] = []
     choice_rows: list[dict] = []
+    result_rows: list[dict] = []
     out = Path(args.out)
 
     def save():
         out.write_text(json.dumps(dict(base_url=args.base_url, model=args.model, tools_enabled=tools_on,
-                                       runs=rows, choices=choice_rows),
+                                       results_answer=None if args.no_results else args.results_answer,
+                                       runs=rows, choices=choice_rows, results=result_rows),
                                   indent=1, default=str), encoding="utf-8")
 
-    for key in (args.only or list(PROMPTS)):
+    for key in ([] if args.no_build else (args.only or list(PROMPTS))):
         prompt, expected = PROMPTS[key]
         for rep in range(args.reps):
             events: list[dict] = []
@@ -446,27 +682,72 @@ def main(argv: list[str] | None = None) -> int:
                       f"{'  error: ' + c['error'][:80] if c['error'] else ''}", flush=True)
                 save()
 
+    if not args.no_results:
+        install_result_stubs(args.results_answer)
+        for key in (args.only or list(PROMPTS)):
+            asks = [PROMPTS[key][0] + CALCULATE]
+            if not args.no_followup:
+                asks.append(FOLLOWUPS[key][0].rstrip(".") + RECALCULATE)
+            for rep in range(args.reps):
+                events: list[dict] = []
+                tools = TrialTools(ToolClient.in_process("persistent"), mode="results")
+                backend = backend_for(tools, events)
+                ctx = tools.inner.context
+                row = dict(request=key, rep=rep, answer=args.results_answer, turns=[])
+                try:
+                    for number, prompt in enumerate(asks, 1):
+                        turn_events: list[dict] = []
+                        backend.on_tool_event = _recorder(turn_events)
+                        reply, error, seconds = _ask(backend, prompt)
+                        # SCIA's numbers are those of the results that still describe the model (from this
+                        # turn or an earlier one); after an edit without a new calculation there are none.
+                        truth = getattr(ctx, "trial_truth", None) if ctx.current_results() is not None else None
+                        row["turns"].append(dict(turn=number, prompt=prompt, seconds=round(seconds, 1),
+                                                 error=error, reply=reply, events=turn_events,
+                                                 **calc_turn(turn_events, reply, truth)))
+                    row["prompt_tokens_max"] = backend.prompt_tokens_max
+                    row["not_executed"] = [c["tool"] for c in tools.calls if not c["executed"]]
+                finally:
+                    backend.close()
+                    tools.close()
+                result_rows.append(row)
+                for t in row["turns"]:
+                    truth = t["truth"] or {}
+                    print(f"{key:9} #{rep} turn {t['turn']}  {t['verdict']:10}  "
+                          f"calculated {'yes' if t['calculated'] else 'no ':3}  "
+                          f"result tools {'yes' if t['result_tools_called'] else 'no ':3}  "
+                          f"SCIA My {truth.get('moment_kNm')} kNm, uz {truth.get('deflection_mm')} mm  "
+                          f"{t['seconds']:5.0f} s{'  error: ' + t['error'][:80] if t['error'] else ''}",
+                          flush=True)
+                save()
+
     print()
-    print(f"{'request':10}{'built':>7}{'answered':>10}{'passed':>8}{'median s':>10}"
-          f"{'follow-up':>11}{'edited':>8}{'clean':>7}{'tokens':>8}")
-    for key in (args.only or list(PROMPTS)):
-        mine = [r for r in rows if r["request"] == key]
-        follow = "-" if args.no_followup else str(sum(r["followup_ok"] for r in mine))
-        edited = "-" if args.no_followup else str(sum(r["edited"] for r in mine))
-        print(f"{key:10}{sum(r['built'] for r in mine):>7}{sum(r['answered'] for r in mine):>10}"
-              f"{sum(r['passed'] for r in mine):>8}{_median([r['seconds'] for r in mine]):>10.0f}"
-              f"{follow:>11}{edited:>8}{sum(r['clean_text'] for r in mine):>7}"
-              f"{max([r['prompt_tokens_max'] for r in mine] or [0]):>8}   of {len(mine)}")
-    total = sum(r["passed"] for r in rows)
-    built = sum(r["built"] for r in rows)
-    print(f"\n{args.model}: {total} of {len(rows)} runs passed (model built correctly and a "
-          f"final answer); {built} of {len(rows)} built correctly.")
+    if result_rows:
+        s = results_summary(result_rows)
+        print(f"Results section ({args.results_answer}): {s['turns']} turns, calculated in {s['calculated']}, "
+              f"result tools called in {s['result_tools_called']}, errors {s['errors']}; "
+              + ", ".join(f"{k} {v}" for k, v in s["verdicts"].items())
+              + f"; per turn median {s['median_s']:.1f} s and {s['median_steps']:.1f} steps; "
+                f"largest request {s['prompt_tokens_max']} tokens")
+    if rows:
+        print(f"{'request':10}{'built':>7}{'answered':>10}{'passed':>8}{'median s':>10}"
+              f"{'follow-up':>11}{'edited':>8}{'clean':>7}{'tokens':>8}")
+        for key in (args.only or list(PROMPTS)):
+            mine = [r for r in rows if r["request"] == key]
+            follow = "-" if args.no_followup else str(sum(r["followup_ok"] for r in mine))
+            edited = "-" if args.no_followup else str(sum(r["edited"] for r in mine))
+            print(f"{key:10}{sum(r['built'] for r in mine):>7}{sum(r['answered'] for r in mine):>10}"
+                  f"{sum(r['passed'] for r in mine):>8}{_median([r['seconds'] for r in mine]):>10.0f}"
+                  f"{follow:>11}{edited:>8}{sum(r['clean_text'] for r in mine):>7}"
+                  f"{max([r['prompt_tokens_max'] for r in mine] or [0]):>8}   of {len(mine)}")
+        print(f"\n{args.model}: {sum(r['passed'] for r in rows)} of {len(rows)} runs passed (model built "
+              f"correctly and a final answer); {sum(r['built'] for r in rows)} of {len(rows)} built correctly.")
     if choice_rows:
         right = sum(c["choice_ok"] for c in choice_rows)
         print(f"Saved-model questions: the first tool was right in {right} of {len(choice_rows)} "
               f"(each stopped at that call; the guard does not run it).")
     print(f"Results: {out}")
-    return 0 if total == len(rows) else 1
+    return 0 if trial_passed(rows, result_rows) else 1
 
 
 if __name__ == "__main__":

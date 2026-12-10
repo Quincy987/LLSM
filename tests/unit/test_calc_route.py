@@ -471,3 +471,83 @@ def test_rows_for_other_members_only_are_not_a_result(tools, tmp_path, monkeypat
     ctx = _ctx(tools, tmp_path, _Builder(members=("Other",)))
     out = tools.run_analysis(ctx)
     assert out["ok"] is False and out["calculated"] is False and ctx.results is None
+
+
+# --- SCIA's numbers come with the calculation (docs/verify/calc-results-in-answer.md) ----------------
+
+def _walk_members(out):
+    for case, entry in out["results"].items():
+        for member, got in entry["members"].items():
+            yield case, member, got
+
+
+def test_a_small_model_gets_scias_numbers_with_the_calculation(tools, tmp_path, monkeypatch):
+    import json
+    _fake_calculate(monkeypatch, tools)
+    ctx = _ctx(tools, tmp_path)
+    out = tools.run_analysis(ctx)
+    assert out["calculated"] is True and set(out["results"]) == set(CASES)
+    assert out["note"] == tools.FROM_A_COPY and out["reading"] == tools.READING_WITH_RESULTS
+    seen = 0
+    for case, member, got in _walk_members(out):
+        forces = tools.get_beam_inner_forces(ctx, member, case)
+        assert got["forces"] == {"positions_m": forces["positions_m"], "values_kN_kNm": forces["values_kN_kNm"]}
+        bend = tools.get_beam_deflection(ctx, member, case)
+        assert got["deflection"] == {"positions_m": bend["positions_m"], "uz_mm": bend["uz_mm"]}
+        assert out["results"][case]["model_extreme"] == bend["model_extreme"]
+        seen += 1
+    assert seen == 4
+    text = json.dumps(out["results"])
+    assert "magnitudes" not in text and "summary_per_magnitude" not in text  # display units only
+    assert out["results"]["CB BG 01"]["members"]["CB_Veld1"]["forces"]["values_kN_kNm"]["My (kNm)"][-1] == \
+        pytest.approx(-161.19, abs=0.01)
+
+
+def test_a_larger_model_is_told_how_to_get_the_numbers(tools, tmp_path, monkeypatch):
+    _fake_calculate(monkeypatch, tools)
+    monkeypatch.setattr(tools, "RESULTS_IN_ANSWER_MAX_ROWS", 3)  # the test beam has 2 members x 2 cases
+    out = tools.run_analysis(_ctx(tools, tmp_path))
+    assert out["calculated"] is True and "results" not in out
+    assert out["reading"] == tools.READING_WITHOUT_RESULTS.format(members=2, cases=2)
+    assert "get_beam_inner_forces" in out["reading"] and "get_beam_deflection" in out["reading"]
+    assert out["note"] == tools.COPY_CALCULATED and "These numbers" not in out["note"]
+
+
+def test_no_deflections_in_the_answer_while_a_material_has_no_grade(tools, tmp_path, monkeypatch):
+    _fake_calculate(monkeypatch, tools)
+    out = tools.run_analysis(_ctx(tools, tmp_path, _Builder(ungraded=["Beton ligger"])))
+    assert all("deflection" not in got and "forces" in got for _, _, got in _walk_members(out))
+    assert all("model_extreme" not in entry for entry in out["results"].values())
+    assert "Beton ligger" in out["deflections_not_given"] and "grade" in out["deflections_not_given"]
+
+
+def test_every_calculated_path_carries_the_numbers(tools, tmp_path, monkeypatch):
+    gate = threading.Event()
+    _fake_calculate(monkeypatch, tools, gate)
+    monkeypatch.setattr(tools, "MAX_WAIT_S", 0.05)
+    ctx = _ctx(tools, tmp_path)
+    started = tools.run_analysis(ctx)  # the fresh job's answer, still running
+    assert started["status"] == "running" and "results" not in started and "reading" not in started
+    monkeypatch.setattr(tools, "MAX_WAIT_S", 10)
+    threading.Timer(0.2, gate.set).start()
+    waited = tools.run_analysis(ctx)  # waits on the running job until it is done
+    assert waited["status"] == "done" and waited["results"] and waited["reading"]
+    again = tools.run_analysis(ctx)  # nothing changed since: the same calculation
+    assert again["already_calculated"] is True and again["results"] == waited["results"]
+
+
+def test_failed_or_stale_answers_carry_no_numbers(tools, tmp_path, monkeypatch):
+    _fake_calculate(monkeypatch, tools, ok=False)
+    failed = tools.run_analysis(_ctx(tools, tmp_path))
+    assert failed["ok"] is False and "results" not in failed and "reading" not in failed
+    tools.calc_jobs.jobs.clear()
+    gate = threading.Event()
+    _fake_calculate(monkeypatch, tools, gate)
+    monkeypatch.setattr(tools, "MAX_WAIT_S", 0.05)
+    ctx = _ctx(tools, tmp_path)
+    started = tools.run_analysis(ctx)
+    ctx.model_changed()
+    gate.set()
+    tools.calc_jobs.jobs[started["job"]].done.wait(5)
+    stale = tools._with_numbers(ctx, tools._calc_status(started["job"], 0))
+    assert stale["stale"] is True and "results" not in stale and "reading" not in stale

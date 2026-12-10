@@ -34,6 +34,13 @@ about eleven times the hand value). In a later turn it did call them and gave SC
 hand 96; 6.30 mm). Do not trust numbers from a local model without the result tool calls in the
 activity rows.
 
+**Since then (t-740):** the calculation's answer carries SCIA's forces and deflections for a model of up
+to 12 load cases x members, with one line to report only those. In the trial's new results section the
+made-up tables went from 2 in 30 calculating turns (the old answer) to 0 in 30, and with real SCIA
+through the panel every calculating turn gave SCIA's numbers: docs/verify/calc-results-in-answer.md.
+For such a model the result tools then usually do not appear in the activity rows: the numbers came with
+the calculation step, so trust numbers that follow a calculation (`run_analysis`) or a result step.
+
 What the trial does now: the follow-up request, three saved-model questions (first tool only, nothing
 run), the reply's script and length, and the prompt size. It never starts SCIA or ESA_XML and never reads
 or writes a saved model (deny by default).
@@ -123,8 +130,10 @@ contradict each other cost a local model the whole chat.)
 - Whether a local model uses the saved-model write tools well (beddings, traffic, report): the trial only
   checks the first tool of a question, and the writers refuse while LLSM's own SCIA is open
   (docs/verify/tool-parity.md, "Known and open").
-- Whether a local model reliably calls the result tools after a calculation: in the live run it did
-  not in two of three turns and made the numbers up.
+- Whether a local model reliably reports SCIA's numbers after a calculation: in the live run of v0.3.23
+  it made them up in two of three turns. Since t-740 the numbers come with the calculation (trial: 2 of 30
+  made up before, 0 of 30 after); a model can still ignore them, and models above 12 load cases x members
+  were only measured with the limit set to 0 (docs/verify/calc-results-in-answer.md).
 - Nine runs per setting is a small sample.
 - Gemini against the real service: an empty final turn now gives the same clear message (unit
   test with a fake client), but is not nudged to continue, because the follow-up message shape it

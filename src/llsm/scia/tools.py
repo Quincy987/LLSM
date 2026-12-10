@@ -65,6 +65,12 @@ class LlsmContext:
             self.results = None
             self.last_calc_ok = False
 
+    def current_results(self) -> dict | None:
+        """The last calculation's results if they describe the model as it is now, else None."""
+        with self.lock:
+            results = self.results
+            return results if results is not None and results["version"] == self.model_version else None
+
     def ensure_session(self, visible: bool = False) -> SciaSession:
         if self.session is None:
             self.session = SciaSession(visible=visible)
@@ -423,6 +429,20 @@ STALE = ("The model was changed while SCIA calculated, so that result is thrown 
          "Call run_analysis again to calculate the model as it is now.")
 FROM_A_COPY = ("These numbers come from a calculated copy of the model; the SCIA window itself is not "
                "calculated. SCIA exports the member ends and the extremes per member, not every section.")
+COPY_CALCULATED = "SCIA calculated a copy of the model; the SCIA window itself is not calculated."
+# A small model's forces and deflections come with run_analysis's own answer: a model that skips the result
+# tools then has SCIA's numbers anyway (a local model made a table up instead, docs/verify/tool-parity.md).
+RESULTS_IN_ANSWER_MAX_ROWS = 12  # load cases x members
+READING_WITH_RESULTS = (
+    "Report forces and deflections only from `results` (SCIA's numbers for this model), or for another member "
+    "or case from get_beam_inner_forces / get_beam_deflection. Do not estimate, interpolate or compute a value; "
+    "a hand check may be added only when it is called a hand check."
+)
+READING_WITHOUT_RESULTS = (
+    "This answer holds no forces or deflections ({members} members x {cases} load cases). Call "
+    "get_beam_inner_forces(beam, load_case) and get_beam_deflection(beam, load_case) for what the engineer "
+    "asks and report only what they return."
+)
 MATERIAL_NOTE = ("Material {names} has no grade SCIA is known to calculate with (none, or one of an unclear kind): "
                  "SCIA may use a default for it (concrete: E about 27 GPa, 2500 kg/m3). Forces are right only when "
                  "all members share one material; deflections are not given. Give a concrete or steel grade "
@@ -464,6 +484,55 @@ def _store_results(ctx: LlsmContext, version: int, run: dict, members: list[str]
     return out
 
 
+def _with_numbers(ctx: LlsmContext, status: dict) -> dict:
+    """A calculated answer with SCIA's numbers for a small model, or else the way to get them.
+
+    Every path of run_analysis that says calculated true goes through here, so the answer never says
+    "these numbers" without numbers. The numbers are what the result tools give for the same member and case.
+    """
+    if status.get("calculated") is not True:
+        return status
+    out = dict(status)
+    members, cases = _members_and_cases(ctx)
+    results = ctx.current_results()
+    if results is not None and len(members) * len(cases) <= RESULTS_IN_ANSWER_MAX_ROWS:
+        stored = list(results["cases"])
+        out["results"], refusal = _results_in_answer(ctx, results, [c for c in cases if c in stored] or stored)
+        if refusal:
+            out["deflections_not_given"] = refusal
+        out["reading"], out["note"] = READING_WITH_RESULTS, FROM_A_COPY
+    else:
+        out["reading"] = READING_WITHOUT_RESULTS.format(members=len(members), cases=len(cases))
+        out["note"] = COPY_CALCULATED
+    return out
+
+
+def _results_in_answer(ctx: LlsmContext, results: dict, cases: list[str]) -> tuple[dict, str | None]:
+    """Per load case and member: positions and the non-zero forces (kN, kNm), deflections (mm), the case's
+    largest deflection. Built from get_beam_inner_forces / get_beam_deflection, in their display units only."""
+    out: dict = {}
+    refusal = None
+    for case in cases:
+        entry: dict = {"members": {}}
+        for member in sorted(results["cases"].get(case, {})):
+            got: dict = {}
+            forces = get_beam_inner_forces(ctx, member, case)
+            if forces.get("ok"):
+                got["forces"] = {"positions_m": forces["positions_m"], "values_kN_kNm": forces["values_kN_kNm"]}
+            bend = get_beam_deflection(ctx, member, case)
+            if bend.get("ok"):
+                if bend["positions_m"]:
+                    got["deflection"] = {"positions_m": bend["positions_m"], "uz_mm": bend["uz_mm"]}
+                if "model_extreme" in bend:
+                    entry["model_extreme"] = bend["model_extreme"]
+            elif bend.get("reliable") is False:
+                refusal = bend["error"]
+            if got:
+                entry["members"][member] = got
+        out[case] = entry
+    return out, refusal
+
+
 def run_analysis(ctx: LlsmContext, confirm: bool = False) -> dict:
     """Calculate the pushed model: mesh it in SCIA, save a copy, let SCIA's batch program calculate it.
 
@@ -475,12 +544,10 @@ def run_analysis(ctx: LlsmContext, confirm: bool = False) -> dict:
         return {"ok": False, "error": "no project open — call push_model first"}
     running = calc_jobs.running()
     if running is not None:
-        return _calc_status(running.id)
-    with ctx.lock:
-        fresh = ctx.results is not None and ctx.results["version"] == ctx.model_version
-    if fresh and ctx.calc_job is not None and calc_jobs.get(ctx.calc_job) is not None:
+        return _with_numbers(ctx, _calc_status(running.id))
+    if ctx.current_results() is not None and ctx.calc_job is not None and calc_jobs.get(ctx.calc_job) is not None:
         # nothing changed since the last calculation (an edit or push drops results): give that one again
-        return {**_calc_status(ctx.calc_job, 0), "already_calculated": True}
+        return _with_numbers(ctx, {**_calc_status(ctx.calc_job, 0), "already_calculated": True})
     sess = ctx.session
     needs_mesh = ctx.mesh_dirty
 
@@ -547,7 +614,7 @@ def run_analysis(ctx: LlsmContext, confirm: bool = False) -> dict:
 
     job = calc_jobs.start(ctx.model_name or "model", work)
     ctx.calc_job = job.id
-    return {**_calc_status(job.id), "calc_estimate_s": estimate, "remeshed": needs_mesh}
+    return _with_numbers(ctx, {**_calc_status(job.id), "calc_estimate_s": estimate, "remeshed": needs_mesh})
 
 
 def close_scia(ctx: LlsmContext) -> dict:
@@ -804,8 +871,7 @@ DEFLECTION_NOTE = (
 
 
 def _results_or_error(ctx: LlsmContext) -> tuple[dict | None, dict | None]:
-    with ctx.lock:
-        results = ctx.results if ctx.results is not None and ctx.results["version"] == ctx.model_version else None
+    results = ctx.current_results()
     if results is not None:
         return results, None
     if ctx.project_opened and ctx.calc_checked and ctx.start_copy is None:
