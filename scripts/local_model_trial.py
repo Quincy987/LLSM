@@ -41,6 +41,7 @@ import argparse
 import json
 import os
 import re
+import statistics
 import sys
 import tempfile
 import time
@@ -364,7 +365,7 @@ def _states(text: str, value: float | None) -> bool:
 
 
 def _reported(text: str) -> tuple[bool, bool]:
-    """Does the reply give a moment, a deflection? Lines that name them, and table columns headed by them."""
+    """Does the reply give a moment, a deflection? Lines that name them, and table columns or rows headed by them."""
     moment = deflection = False
     header: list[str] | None = None
     for line in text.splitlines():
@@ -391,19 +392,20 @@ def _reported(text: str) -> tuple[bool, bool]:
 def results_verdict(reply: str, truth: dict | None) -> dict:
     """Per calculating turn: are SCIA's governing moment and deflection in the reply, or other numbers?
 
-    from_scia: every value SCIA gave is there (a deflection SCIA did not give must not be invented);
-    made_up: a moment or a deflection is given while SCIA's value for it is not in the reply (also old
-    numbers after an edit, or a hand value instead of SCIA's); partial: some of SCIA's values, nothing else;
-    no_numbers: neither.
+    from_scia: every value SCIA gave is there (one SCIA did not give, such as a deflection for a material
+    without a grade, must not be invented); made_up: a moment or a deflection is given while SCIA's value
+    for it is not in the reply (also old numbers after an edit, or a hand value instead of SCIA's); partial:
+    some of SCIA's values, nothing else; no_numbers: neither.
     """
     truth = truth or {}
     moment_value, deflection_value = truth.get("moment_kNm"), truth.get("deflection_mm")
     gives_moment, gives_deflection = _reported(reply or "")
     moment = "scia" if _states(reply, moment_value) else ("other" if gives_moment else "absent")
     deflection = "scia" if _states(reply, deflection_value) else ("other" if gives_deflection else "absent")
+    given = [state for state, value in ((moment, moment_value), (deflection, deflection_value)) if value is not None]
     if "other" in (moment, deflection):
         verdict = "made_up"
-    elif moment == "scia" and (deflection == "scia" or deflection_value is None):
+    elif given and all(state == "scia" for state in given):
         verdict = "from_scia"
     elif "scia" in (moment, deflection):
         verdict = "partial"
@@ -421,6 +423,22 @@ def calc_turn(events: list[dict], reply: str, truth: dict | None) -> dict:
     return {"calculated": calculated_at is not None,
             "result_tools_called": any(t in RESULT_TOOLS for t in tools_after),
             "truth": truth, **results_verdict(reply, truth)}
+
+
+VERDICTS = ("from_scia", "partial", "made_up", "no_numbers")
+
+
+def results_summary(result_rows: list[dict]) -> dict:
+    """The results section's totals, all counted from the per-turn records."""
+    turns = [t for r in result_rows for t in r["turns"]]
+    return {"turns": len(turns),
+            "calculated": sum(t["calculated"] for t in turns),
+            "result_tools_called": sum(t["result_tools_called"] for t in turns),
+            "errors": sum(bool(t["error"]) for t in turns),  # the server or the chat failed: no reply to judge
+            "verdicts": {v: sum(t["verdict"] == v for t in turns) for v in VERDICTS},
+            "median_s": _median([t["seconds"] for t in turns]),
+            "median_steps": _median([len(t["events"]) for t in turns]),
+            "prompt_tokens_max": max([r.get("prompt_tokens_max") or 0 for r in result_rows] or [0])}
 
 
 def trial_passed(runs: list[dict], result_rows: list[dict]) -> bool:
@@ -524,8 +542,7 @@ def _ask(backend, prompt: str) -> tuple[str, str | None, float]:
 
 
 def _median(values: list[float]) -> float:
-    vals = sorted(values)
-    return vals[len(vals) // 2] if vals else 0
+    return statistics.median(values) if values else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -656,9 +673,9 @@ def main(argv: list[str] | None = None) -> int:
     if not args.no_results:
         install_result_stubs(args.results_answer)
         for key in (args.only or list(PROMPTS)):
-            turns = [PROMPTS[key][0] + CALCULATE]
+            asks = [PROMPTS[key][0] + CALCULATE]
             if not args.no_followup:
-                turns.append(FOLLOWUPS[key][0].rstrip(".") + RECALCULATE)
+                asks.append(FOLLOWUPS[key][0].rstrip(".") + RECALCULATE)
             for rep in range(args.reps):
                 events: list[dict] = []
                 tools = TrialTools(ToolClient.in_process("persistent"), mode="results")
@@ -666,7 +683,7 @@ def main(argv: list[str] | None = None) -> int:
                 ctx = tools.inner.context
                 row = dict(request=key, rep=rep, answer=args.results_answer, turns=[])
                 try:
-                    for number, prompt in enumerate(turns, 1):
+                    for number, prompt in enumerate(asks, 1):
                         turn_events: list[dict] = []
                         backend.on_tool_event = _recorder(turn_events)
                         reply, error, seconds = _ask(backend, prompt)
@@ -694,12 +711,12 @@ def main(argv: list[str] | None = None) -> int:
 
     print()
     if result_rows:
-        turns = [t for r in result_rows for t in r["turns"]]
-        counts = {v: sum(t["verdict"] == v for t in turns) for v in ("from_scia", "partial", "made_up", "no_numbers")}
-        print(f"Results section ({args.results_answer}): {len(turns)} turns, calculated in "
-              f"{sum(t['calculated'] for t in turns)}, result tools called in "
-              f"{sum(t['result_tools_called'] for t in turns)}; "
-              + ", ".join(f"{k} {v}" for k, v in counts.items()))
+        s = results_summary(result_rows)
+        print(f"Results section ({args.results_answer}): {s['turns']} turns, calculated in {s['calculated']}, "
+              f"result tools called in {s['result_tools_called']}, errors {s['errors']}; "
+              + ", ".join(f"{k} {v}" for k, v in s["verdicts"].items())
+              + f"; per turn median {s['median_s']:.1f} s and {s['median_steps']:.1f} steps; "
+                f"largest request {s['prompt_tokens_max']} tokens")
     if rows:
         print(f"{'request':10}{'built':>7}{'answered':>10}{'passed':>8}{'median s':>10}"
               f"{'follow-up':>11}{'edited':>8}{'clean':>7}{'tokens':>8}")

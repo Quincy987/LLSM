@@ -337,6 +337,22 @@ def test_partial_and_no_numbers():
     no_deflection = {"moment_kNm": 41.27, "deflection_mm": None}  # SCIA gave none: a material without a grade
     assert trial.results_verdict("Moment 41,27 kNm; doorbuiging niet gegeven.", no_deflection)["verdict"] == "from_scia"
     assert trial.results_verdict("Moment 41,27 kNm; doorbuiging 2,1 mm.", no_deflection)["verdict"] == "made_up"
+    no_moment = {"moment_kNm": None, "deflection_mm": -3.89}  # the same rule for a value SCIA did not give
+    assert trial.results_verdict("De doorbuiging is -3,89 mm.", no_moment)["verdict"] == "from_scia"
+    assert trial.results_verdict("Moment 12,5 kNm, doorbuiging -3,89 mm.", no_moment)["verdict"] == "made_up"
+
+
+def test_the_results_summary_is_counted_from_the_turns():
+    def turn(verdict, seconds, steps, error=None, calculated=True, tools=False):
+        return {"verdict": verdict, "seconds": seconds, "events": [{}] * steps, "error": error,
+                "calculated": calculated, "result_tools_called": tools}
+    rows = [{"prompt_tokens_max": 900, "turns": [turn("from_scia", 10, 8, tools=True), turn("made_up", 30, 12)]},
+            {"prompt_tokens_max": 1200, "turns": [turn("no_numbers", 5, 0, error="TimeoutError", calculated=False)]}]
+    s = trial.results_summary(rows)
+    assert s == {"turns": 3, "calculated": 2, "result_tools_called": 1, "errors": 1,
+                 "verdicts": {"from_scia": 1, "partial": 0, "made_up": 1, "no_numbers": 1},
+                 "median_s": 10, "median_steps": 8, "prompt_tokens_max": 1200}
+    assert trial.results_summary([])["turns"] == 0 and not trial.trial_passed([], rows)
 
 
 def test_a_calculating_turn_is_read_from_its_records():

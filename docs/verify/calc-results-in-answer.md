@@ -37,7 +37,7 @@ guarantee: a model can still ignore numbers it was given.
 
 | # | Check | Result |
 |---|---|---|
-| 1 | Unit tests | PASS: 715 passed (was 700); the tool-list comparison untouched |
+| 1 | Unit tests | PASS: 716 passed (was 700); the tool-list comparison untouched |
 | 2 | Trial, three answers, same day, 30 calculating turns each | PASS: made up 2 of 30 (v0.3.23's answer) → 0 of 30 (this version); 0 of 30 with only the hint |
 | 3 | Existing trial sections once; the engineer's files | PASS: build 3 of 3, follow-ups edited; guard ran nothing outside its lists; `Documents\LLSM demo` unchanged (28 files) |
 | 4 | Real SCIA, real panel, local route, three two-turn chats | PASS: 6 of 6 calculating turns gave SCIA's numbers, taken from the calculation's answer (result tools not called); every follow-up edited the same model |
@@ -63,6 +63,10 @@ v0.3.23 (no numbers)          28 / 30       2 / 30      28 / 30        26.7     
 only the hint                 30 / 30       0 / 30      30 / 30        27.9     11.5    15,520 tokens
 numbers in the answer         30 / 30       0 / 30       0 / 30        23.5      8.5    12,521 tokens
 ```
+
+Medians and steps are per calculating turn (steps: tool calls in that turn), the largest request is the
+largest of any chat. The script's own summary line prints every figure in this table, counted from the
+per-turn records; it reproduces the table from the saved results files.
 
 - **The failure the panel showed, reproduced:** both made-up turns are one portal chat. The model built the
   portal, pushed, calculated, did not call the result tools and answered with a table of its own: "Het
@@ -135,7 +139,9 @@ first turn 377 s (local) and 674 s (Claude Code).
   still counted as SCIA's. A line with a number and the word "moment" counts as a moment given, even when the
   number is a position: that errs towards "made up". After the code review the verdict also catches a
   number with its unit written against it ("50kNm") and a table with one quantity per row; re-scoring all 98
-  replies above changed none. The trial's exit code is 0 only when every build run passed and every
+  replies above changed none. A moment SCIA did not give is treated like a missing deflection (not to be
+  invented). A turn where the chat itself failed counts as "no numbers" and is also counted under errors
+  in the summary (0 in these runs). The trial's exit code is 0 only when every build run passed and every
   calculating turn gave SCIA's numbers.
 - **SCIA's first start failed in both live runs** (HubServer did not spawn; a retry worked). Known
   before, not caused here, but twice in two runs today: worth its own look if it keeps happening.
