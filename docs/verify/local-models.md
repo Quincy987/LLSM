@@ -38,6 +38,8 @@ activity rows.
 to 12 load cases x members, with one line to report only those. In the trial's new results section the
 made-up tables went from 2 in 30 calculating turns (the old answer) to 0 in 30, and with real SCIA
 through the panel every calculating turn gave SCIA's numbers: docs/verify/calc-results-in-answer.md.
+For such a model the result tools then usually do not appear in the activity rows: the numbers came with
+the calculation step, so trust numbers that follow a calculation (`run_analysis`) or a result step.
 
 What the trial does now: the follow-up request, three saved-model questions (first tool only, nothing
 run), the reply's script and length, and the prompt size. It never starts SCIA or ESA_XML and never reads

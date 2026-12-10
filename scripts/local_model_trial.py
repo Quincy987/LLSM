@@ -113,13 +113,14 @@ def install_result_stubs(answer: str = "full", setter=setattr) -> None:
     The fake run hands its numbers to LLSM's own code that stores results and shapes run_analysis's
     answer, so the model reads the answer the product gives. answer: "full" (the product's answer),
     "hint" (the product's answer for a model too large for numbers in it), "bare" (v0.3.23's answer:
-    no numbers, no `reading`, the old note). SCIA, ESA_XML and saved models are still never touched.
+    no numbers, no `reading`, the old note). SCIA, ESA_XML and saved models are still never touched: every
+    STUBBED tool gets its neutral stub first, so a tool added to that list is never run for real here.
+    One answer per process (main); tests pass monkeypatch.setattr, which puts the product's values back.
     """
     from llsm.scia import tools as scia_tools
     if answer not in RESULTS_ANSWERS:
         raise ValueError(f"answer must be one of {RESULTS_ANSWERS}, not {answer!r}")
-    setter(scia_tools, "launch_scia", lambda ctx, **kw: {"ok": True})
-    setter(scia_tools, "close_scia", lambda ctx, **kw: {"ok": True})
+    install_stubs(setter)
     setter(scia_tools, "push_model", lambda ctx, **kw: {"ok": True, "start_model": True, "calc_estimate_s": 30})
     if answer == "hint":
         setter(scia_tools, "RESULTS_IN_ANSWER_MAX_ROWS", 0)
@@ -292,7 +293,7 @@ def _length_m(snap: dict, beam: dict) -> float:
     a, b = nodes.get(beam.get("n1")), nodes.get(beam.get("n2"))
     if a is None or b is None:
         return 0.0
-    return sum((float(a[k] or 0) - float(b[k] or 0)) ** 2 for k in ("x_mm", "y_mm", "z_mm")) ** 0.5 / 1000
+    return sum((float(a.get(k) or 0) - float(b.get(k) or 0)) ** 2 for k in ("x_mm", "y_mm", "z_mm")) ** 0.5 / 1000
 
 
 def fake_results(snap: dict, deflections: bool = True) -> tuple[dict, dict]:
