@@ -226,11 +226,20 @@ def _find_free_port(start: int = 8765, count: int = 100) -> int:
     raise RuntimeError(f"no free port in range {start}-{start + count}")
 
 
-def _atomic_write(path: Path, payload: str) -> None:
-    """Write to <path>.tmp then os.replace — readers see either old or full new."""
+def _atomic_write(path: Path, payload: str, attempts: int = 40) -> None:
+    """Write to <path>.tmp then os.replace — readers see either old or full new.
+
+    On Windows the replace fails while the panel has the old file open for its poll: try again shortly.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(payload, encoding="utf-8")
+    for _ in range(attempts - 1):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            time.sleep(0.05)
     os.replace(tmp, path)
 
 
