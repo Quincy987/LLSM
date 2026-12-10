@@ -337,6 +337,10 @@ def test_partial_and_no_numbers():
     no_deflection = {"moment_kNm": 41.27, "deflection_mm": None}  # SCIA gave none: a material without a grade
     assert trial.results_verdict("Moment 41,27 kNm; doorbuiging niet gegeven.", no_deflection)["verdict"] == "from_scia"
     assert trial.results_verdict("Moment 41,27 kNm; doorbuiging 2,1 mm.", no_deflection)["verdict"] == "made_up"
+    table = ("| Resultaat | Waarde | Plaats |\n|---|---|---|\n| Moment My (kNm) | 41,27 | x = 3 m |\n"
+             "| Doorbuiging uz (mm) | {} | x = 3 m |")
+    assert trial.results_verdict(table.format("niet gegeven"), no_deflection)["verdict"] == "from_scia"  # a place
+    assert trial.results_verdict(table.format("18,9"), no_deflection)["verdict"] == "made_up"
     no_moment = {"moment_kNm": None, "deflection_mm": -3.89}  # the same rule for a value SCIA did not give
     assert trial.results_verdict("De doorbuiging is -3,89 mm.", no_moment)["verdict"] == "from_scia"
     assert trial.results_verdict("Moment 12,5 kNm, doorbuiging -3,89 mm.", no_moment)["verdict"] == "made_up"

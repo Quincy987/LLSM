@@ -136,10 +136,10 @@ first turn 377 s (local) and 674 s (Claude Code).
 - **The trial's verdict reads prose:** a number is SCIA's when it is there to one decimal or more. A reply
   that rounds SCIA's 41.76 kNm to "42 kNm" counts as other numbers (it did not happen in these runs). SCIA's
   value anywhere in the reply counts, so a reply that also gives another value for the same quantity is
-  still counted as SCIA's. A line with a number and the word "moment" counts as a moment given, even when the
-  number is a position: that errs towards "made up". After the code review the verdict also catches a
-  number with its unit written against it ("50kNm") and a table with one quantity per row; re-scoring all 98
-  replies above changed none. A moment SCIA did not give is treated like a missing deflection (not to be
+  still counted as SCIA's. A sentence with a number and the word "moment" counts as a moment given, even
+  when the number is a position: that errs towards "made up" (in a table a column of places is left out).
+  After the code review the verdict also catches a number with its unit written against it ("50kNm") and a
+  table with one quantity per row; re-scoring all 98 replies above changed none. A moment SCIA did not give is treated like a missing deflection (not to be
   invented). A turn where the chat itself failed counts as "no numbers" and is also counted under errors
   in the summary (0 in these runs). The trial's exit code is 0 only when every build run passed and every
   calculating turn gave SCIA's numbers.

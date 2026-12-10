@@ -346,6 +346,7 @@ _NUMBER = re.compile(r"(?<![\w.,])([-−–]?)(\d+)(?:[.,](\d+))?(?:(?!\w)|(?=(?
 _MOMENT_WORDS = re.compile(r"kNm|moment|\bMy\b", re.I)
 _DEFLECTION_WORDS = re.compile(r"doorbuig|zakking|deflect|\buz\b|verplaatsing", re.I)
 _MM_AFTER = re.compile(r"\d\s*mm\b", re.I)
+_POSITION_WORDS = re.compile(r"plaats|positie|locatie|position|afstand|^\s*x\b", re.I)  # a table column of places
 
 
 def _tokens(text: str) -> list[tuple[float, int]]:
@@ -371,6 +372,7 @@ def _reported(text: str) -> tuple[bool, bool]:
     header: list[str] | None = None
     for line in text.splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.strip().startswith("|") else None
+        said = line
         if cells is None:
             header = None
         elif header is None:
@@ -378,15 +380,19 @@ def _reported(text: str) -> tuple[bool, bool]:
             continue
         elif all(set(c) <= set(":- ") for c in cells):
             continue
-        if cells is not None and header is not None:
-            for title, cell in zip(header, cells):
-                if not _tokens(cell):
-                    continue
-                moment = moment or bool(_MOMENT_WORDS.search(title) or _MOMENT_WORDS.search(cells[0]))
-                deflection = deflection or bool(_DEFLECTION_WORDS.search(title) or _DEFLECTION_WORDS.search(cells[0]))
-        if _tokens(line):
-            moment = moment or bool(_MOMENT_WORDS.search(line))
-            deflection = deflection or bool(_DEFLECTION_WORDS.search(line) and _MM_AFTER.search(line))
+        else:
+            # A data row: each number is named by its column's title or by the row's own first cell (a table
+            # with one quantity per row). A position column holds no value: "x = 3 m" is not a deflection.
+            values = [(title, cell) for title, cell in zip(header, cells) if not _POSITION_WORDS.search(title)]
+            for title, cell in values:
+                if _tokens(cell):
+                    named = f"{title} {cells[0]} {cell}"
+                    moment = moment or bool(_MOMENT_WORDS.search(named))
+                    deflection = deflection or bool(_DEFLECTION_WORDS.search(named))
+            said = " | ".join(cell for _, cell in values)
+        if _tokens(said):
+            moment = moment or bool(_MOMENT_WORDS.search(said))
+            deflection = deflection or bool(_DEFLECTION_WORDS.search(said) and _MM_AFTER.search(said))
     return moment, deflection
 
 
