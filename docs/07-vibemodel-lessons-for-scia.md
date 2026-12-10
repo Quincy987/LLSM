@@ -89,7 +89,8 @@ What LLSM can do now: a compact model-state block (counts, names, last analysis 
 - **Answers ≤5 lines, units on every number, tables for results** (v1.2.8/1.2.9). Engineers want "M_max = 45.0 kNm at x = 3.0 m", not prose.
 - **Token/length indicator + "start a new chat" nudge**, no euros (v1.2.13).
 - **Zero-admin install + Diagnose button** (v1.2.10): Python/venv/pythonnet/SCIA path/licence/registry key/API reachability in one copyable report. Setup failures, not model quality, blocked VibeModel adoption.
-- **One backend contract.** Direct-API backends get 18 tools, MCP gets 24; the API prompt closes SCIA every turn so iterating is impossible. VibeModel routes every backend through the same endpoint. Make the API backends call the same tool registry (the unmerged `claude-bot/t-246` de-dup refactor may already be half of this).
+- **One backend contract.** Direct-API backends get 18 tools, MCP gets 24; the API prompt closes SCIA every turn so iterating is impossible. VibeModel routes every backend through the same endpoint. Make the API backends call the same tool registry.
+  **Done in v0.3.23** (docs/verify/tool-parity.md): every route is a client of the one MCP server, which holds the tools (per topic, `src/llsm/server_tools/`) and the instructions (`src/llsm/instructions.py`); the second tool list is gone. The guess about `claude-bot/t-246` was wrong: that branch removes duplicated snapshot and restore code in the backends and never touched the tool lists or the prompts.
 
 ## 7. Housekeeping found during the review
 

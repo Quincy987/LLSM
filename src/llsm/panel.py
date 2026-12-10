@@ -725,9 +725,9 @@ class LlsmPanel:
     def _start_dev_watcher(self):
         """Spin up the file watcher for `--dev` hot-reload.
 
-        No-op (with a SYS warning) when `watchdog` isn't installed or when
-        the backend has no MCP layer. The watcher runs in its own thread;
-        all callbacks are marshaled back here via `root.after(0, ...)`.
+        No-op (with a SYS warning) when `watchdog` isn't installed. The watcher
+        runs in its own thread; all callbacks are marshaled back here via
+        `root.after(0, ...)`.
         """
         try:
             from .dev_watcher import _DevWatcher

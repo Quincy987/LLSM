@@ -1,7 +1,7 @@
 """How the model should shape an answer for the chat pane. One place, used by every backend.
 
-Read by mcp_server.INSTRUCTIONS_BASE (Claude Code and any MCP client),
-claude_code_backend.PERSISTENT_SYSTEM_PROMPT and anthropic_backend.SYSTEM_PROMPT.
+Read by llsm.instructions: the tool server's instructions (every route reads them)
+and Claude Code's appended system prompt.
 The pane renders markdown tables, lists and code (conversation/markdown_lite.py),
 so these rules ask for the shapes it draws well. Kept import-free.
 """

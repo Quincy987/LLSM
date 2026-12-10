@@ -1,5 +1,10 @@
 """LLSM MCP server — exposes the SCIA tool surface to any MCP client.
 
+Every route is a client of this server: Claude Code through its CLI, the chat-window backends
+(Anthropic API, OpenAI, Gemini, local models) through `llm.tool_client`. The tools live per topic in
+`llsm.server_tools`, the instructions in `llsm.instructions`; `build_server(mode)` puts them together
+for the persistent (HTTP), stdio and one-shot (hosted in-process by one program) lifecycles.
+
 Two transports:
 
 * **stdio** (default): legacy mode, used by the original `.mcp.json` flow where

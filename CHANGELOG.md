@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- **Een lokaal model (en de API-, OpenAI- en Gemini-chat) kan nu doorwerken in het model dat het bouwde.** Tot nu toe begon elk verzoek in het chatvenster met een nieuw model en sloot SCIA aan het eind; vragen als "maak de overspanning 8 m" bouwden alles opnieuw. Nu gebruiken alle routes dezelfde gereedschappen en werkinstructies als Claude Code, van dezelfde server: het model en SCIA blijven tussen de berichten bestaan, wijzigen gaat met de wijzigtools, en ook de tools voor opgeslagen modellen (beddingen, verkeer, rapport, inhoud) zijn er in elke chat. Wat er later aan Claude Code wordt toegevoegd, krijgt het lokale model vanzelf ook: er is maar één lijst. SCIA draait alleen nog in die server, nooit in het venster zelf. Elk antwoord van een tool zegt welk model er geladen is; is dat leeg of niet het model van deze chat (een hervatte of nieuwe chat), dan bouwt het model het opnieuw in plaats van het model van een andere chat te wijzigen. docs/verify/tool-parity.md
+- **Een lokale server heeft meer context nodig.** De vaste tekst per verzoek (alle 32 tools met hun uitleg en de volledige werkinstructies) is ongeveer drie keer zo groot als de oude lijst van 19 tools: zie het verificatiedocument voor de gemeten tokens en geef de server minstens de context die daar staat.
+- **Stoppen (Esc) werkt in elke chat**, ook tijdens een tool die lang duurt: het venster wacht niet meer op die tool. Wat SCIA al begonnen was, kan nog afmaken.
+- **De keuzes per veld staan nu ook in Claude Code's tools** (richting X/Y/Z, soort belastinggroep en -geval, duur, materiaalsoort, onderdeel van `model_contents`), met de korte uitleg per veld die alleen de andere routes hadden.
+- **Het proefscript voor lokale modellen** draait tegen dezelfde server en meet nu ook een vervolgvraag in dezelfde chat, of het eerste gereedschap bij een vraag over een opgeslagen model het juiste is, of het antwoord alleen Latijns schrift bevat, en hoe groot het verzoek werd. Het start nooit SCIA of ESA_XML en leest of schrijft geen opgeslagen model.
+
 ## v0.3.22 — Read what is in a saved model (2026-12-02)
 
 ### Added

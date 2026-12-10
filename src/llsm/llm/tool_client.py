@@ -188,6 +188,7 @@ class ToolClient:
     async def _hold_connection(self, ready: asyncio.Future, stop: asyncio.Event) -> None:
         """Open the transport and the session in one task (anyio needs that) and keep them until stopped."""
         from mcp import ClientSession
+        session = None
         try:
             async with self._opener() as (read, write):
                 async with ClientSession(read, write) as session:
@@ -211,7 +212,8 @@ class ToolClient:
             if not isinstance(exc, Exception):
                 raise
         finally:
-            self._session = None
+            if session is not None and self._session is session:  # a newer connection is not this one's to clear
+                self._session = None
 
     def _connected(self) -> bool:
         return self._session is not None and self._hold is not None and not self._hold.done()

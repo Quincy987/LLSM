@@ -1,6 +1,7 @@
 """File watcher for `--dev` hot-reload mode.
 
-Watches src/llsm/ for source file changes. MCP-side files (scia/**, mcp_server.py)
+Watches src/llsm/ for source file changes. MCP-side files (scia/**, server_tools/**,
+mcp_server.py, instructions.py)
 trigger an auto-restart of the MCP server. Other files emit a SYS line nudge
 suggesting a manual panel restart (debounced per file so a long save burst
 doesn't flood chat.log).
@@ -54,9 +55,9 @@ def _classify(path: Path, src_root: Path) -> str | None:
     # cli.py is a separate entry point not used by the running panel.
     if len(parts) == 1 and name == "cli.py":
         return None
-    if parts[0] == "scia":
+    if parts[0] in ("scia", "server_tools"):
         return "mcp"
-    if len(parts) == 1 and name == "mcp_server.py":
+    if len(parts) == 1 and name in ("mcp_server.py", "instructions.py"):
         return "mcp"
     return "panel"
 
