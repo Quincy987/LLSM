@@ -7,7 +7,8 @@ export needs an XML IO document in the project, and only SCIA's GUI can make one
 pushed into a copy of a model that already has one: the start model.
 
 It is not in the repository (36 MB, an internal app's file). ``llsm start-model <template.esa>``
-stores a SCIA-24 copy of a template at ``~/.llsm/start_model.esa`` (or ``LLSM_START_MODEL``);
+stores a SCIA-24 copy of a template at ``start_model.esa`` in LLSM's own folder (``~/.llsm``, or
+``LLSM_HOME``), or at ``LLSM_START_MODEL``;
 the tested template is the kademuren app's ``app/segment/scia_integration/scia/model.esa``.
 
 The start model holds SCIA's material library (487 names), 31 cross-sections, load group LG1 and

@@ -4,6 +4,7 @@ docs/verify/scia-start.md: RunSCIAEngineer answers False when SCIA's own start l
 and its HubServer never comes after that.
 """
 from pathlib import Path
+import re
 import threading
 
 import pytest
@@ -210,10 +211,12 @@ def test_llsm_home_is_moved_by_its_variable(monkeypatch, tmp_path):
 
 
 def test_no_module_builds_the_state_folder_itself():
+    built_by_hand = re.compile(r"""["']\.llsm(?:["'/\\])""")  # ".llsm", '.llsm', ".llsm/dialogs"
     source = Path(home.__file__).parent
     offenders = [str(p.relative_to(source)) for p in source.rglob("*.py")
-                 if p.name != "home.py" and '".llsm"' in p.read_text(encoding="utf-8")]
+                 if p.name != "home.py" and built_by_hand.search(p.read_text(encoding="utf-8"))]
     assert offenders == []
+    assert built_by_hand.search("x = Path.home() / '.llsm/dialogs'")  # the check itself catches both quotes
 
 
 def _env_saying(text):

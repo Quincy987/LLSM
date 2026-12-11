@@ -207,7 +207,7 @@ def set_credential(
     raise RuntimeError(
         "Could not store credential: keyring is unavailable and DPAPI file "
         "fallback also failed. Check that keyring is installed "
-        "(`pip install llsm[wizard]`) or that ~/.llsm is writable."
+        f"(`pip install llsm[wizard]`) or that {_LLSM_HOME} is writable."
     )
 
 
