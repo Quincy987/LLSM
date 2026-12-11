@@ -28,7 +28,9 @@ import win32gui
 import win32process
 import win32ui
 
-DIALOG_DIR = Path.home() / ".llsm" / "dialogs"
+from ..home import llsm_home
+
+DIALOG_DIR = llsm_home() / "dialogs"
 
 CODE_DIALOG = "SCIA_DIALOG"
 CODE_NOTICE = "SCIA_LICENCE_NOTICE"
@@ -236,6 +238,10 @@ class AutoClicker:
         self._stop.set()
         if self._thread:
             self._thread.join(timeout=2.0)
+
+    def new_start(self) -> None:
+        """SCIA is started again: its licence notices come before its main window once more."""
+        self._main_seen = False
 
     def _run(self) -> None:
         while not self._stop.is_set():

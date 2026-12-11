@@ -26,8 +26,10 @@ import os
 from pathlib import Path
 from typing import Optional
 
+from ..home import llsm_home
 
-_LLSM_HOME = Path.home() / ".llsm"
+
+_LLSM_HOME = llsm_home()
 _CREDS_FILE = _LLSM_HOME / "credentials.dat"
 _KEYRING_SERVICE = "llsm"
 _DEFAULT_PROFILE = "default"

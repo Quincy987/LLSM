@@ -22,10 +22,11 @@ import tempfile
 import time
 from pathlib import Path
 
+from ..home import llsm_home
 from .esa_file import names_by_table, saved_by_version
 
 ENV = "LLSM_START_MODEL"
-DEFAULT = Path.home() / ".llsm" / "start_model.esa"
+DEFAULT = llsm_home() / "start_model.esa"
 EXPORT_TABLE = "Interne 1D-krachten"   # the export must hold this table, per result class
 MATERIALS_TABLE = "EP_Material.EP_Material.1"
 # Tables whose names a chat model must not reuse (each continues in the blocks after its header).

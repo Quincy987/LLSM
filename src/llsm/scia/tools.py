@@ -270,10 +270,13 @@ def model_summary(ctx: LlsmContext) -> dict:
 # ===================================================================
 
 def launch_scia(ctx: LlsmContext, visible: bool = False) -> dict:
+    was_ready = ctx.session is not None and ctx.session.ready
     session = ctx.ensure_session(visible=visible)
     result = {"ok": True, "visible": visible}
     if session.foreign_at_start:
         result["warning"] = "Another SCIA is running on this computer; LLSM leaves it alone."
+    if not was_ready and session.start_tries > 1:
+        result["second_start"] = True  # SCIA's own start gave up once; the next one worked
     return result
 
 

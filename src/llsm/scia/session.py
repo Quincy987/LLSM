@@ -24,10 +24,32 @@ import psutil
 from .autoclick import AutoClicker, PendingDialog, SciaDialogPending
 from .esa_xml import SCIA_PROCESSES, running_scia
 from . import loader
+from ..home import llsm_home
 
-SESSIONS_FILE = Path.home() / ".llsm" / "scia_sessions.json"
-_LAUNCH_LIMIT_S = 420  # RunSCIAEngineer alone can take 3 minutes before it gives up
+SESSIONS_FILE = llsm_home() / "scia_sessions.json"
+# A start SCIA gives up on returns after about 30 s (measured 31.6 s, docs/verify/scia-start.md); two tries,
+# a waiting licence notice and the HubServer wait fit well inside this and inside the tool client's 300 s.
+_LAUNCH_LIMIT_S = 420
 _DIALOG_GRACE_S = 5.0  # a window that goes away by itself interrupts nothing
+_START_TRIES = 2  # SCIA's own start gives up now and then; the next start right after it worked every time
+_HUBSERVER_WAIT_S = 180
+
+START_FAILED = (
+    "SCIA's own start gave up {tries} times, each after about {seconds:.0f} s. Usual causes: a slow licence "
+    "service, or the first start of SCIA in a new Windows profile. Try again; if it keeps failing, start SCIA "
+    "once by hand and close it."
+)
+
+
+class SciaStartFailed(RuntimeError):
+    """SCIA said its start failed every time LLSM tried (RunSCIAEngineer answered False)."""
+
+
+def _environment_class():
+    """SCIA's OpenAPI ``Environment``; a function so the start can be tested without SCIA."""
+    from SCIA.OpenAPI import Environment
+
+    return Environment
 
 
 def our_scia_processes() -> list[psutil.Process]:
@@ -127,7 +149,9 @@ class SciaSession:
 
         self._clicker = AutoClicker(self._owned_pids, verbose=verbose)
         self.foreign_at_start: list[tuple[int, str]] = []
+        self.start_tries = 0  # how many starts this session needed (SCIA's own start gives up now and then)
         self._failure: str | None = None
+        self._failure_type: type[RuntimeError] = RuntimeError
         self._launched_at = 0.0
 
         self._call_q: queue.Queue[tuple[Callable[[], Any], queue.Queue]] = queue.Queue()
@@ -165,17 +189,23 @@ class SciaSession:
     def pending_dialog(self) -> PendingDialog | None:
         return self._clicker.pending
 
+    @property
+    def ready(self) -> bool:
+        """SCIA has started and takes calls."""
+        return self._started.is_set()
+
     def start(self) -> None:
         """Launch SCIA, or keep waiting for a launch already under way.
 
         Raises SciaDialogPending while SCIA waits for the user; calling it again
-        after they have answered carries on with the same launch.
+        after they have answered carries on with the same launch. Raises SciaStartFailed
+        when SCIA's own start gave up on every try.
         """
         if self._sta_thread is None:
             self._launch()
         while not self._started.wait(timeout=1.0):
             if self._failure:
-                raise RuntimeError(self._failure)
+                raise self._failure_type(self._failure)
             if self._clicker.pending is not None:
                 raise SciaDialogPending(self._clicker.pending)
             if time.time() - self._launched_at > _LAUNCH_LIMIT_S:
@@ -193,53 +223,77 @@ class SciaSession:
         import clr  # noqa: F401
         import System.Threading as T
 
-        def sta_main():
-            try:
-                self._sta_loop(T)
-            except Exception as e:
-                self._log(f"STA thread crashed: {e}")
-                detail = f"SCIA did not start: {e}"
-                if self.foreign_at_start:
-                    detail += " (another SCIA is already running on this computer; close it and try again)"
-                self._failure = detail
-
-        thread_start = T.ThreadStart(sta_main)
+        thread_start = T.ThreadStart(self._sta_main)
         t = T.Thread(thread_start)
         t.SetApartmentState(T.ApartmentState.STA)
         t.Start()
         self._sta_thread = t
 
-    def _sta_loop(self, T) -> None:
-        from SCIA.OpenAPI import Environment as SciaEnvironment
+    def _sta_main(self) -> None:
+        try:
+            self._sta_loop()
+        except Exception as e:
+            self._log(f"STA thread crashed: {e}")
+            detail = f"SCIA did not start: {e}"
+            if self.foreign_at_start:
+                detail += " (another SCIA is already running on this computer; close it and try again)"
+            self._failure_type = SciaStartFailed if isinstance(e, SciaStartFailed) else RuntimeError
+            self._failure = detail
 
-        mode = (
-            SciaEnvironment.GuiMode.ShowWindowShow
-            if self._visible
-            else SciaEnvironment.GuiMode.ShowWindowShowMinNoActive
-        )
+    def _start_scia(self) -> bool:
+        """Start SCIA, at most _START_TRIES times. True: SCIA said it started; False: the session was closed.
 
-        self._env = SciaEnvironment(
-            str(self._paths.install_folder),
-            str(self._our_temp),
-            "1.0.0.0",
-        )
-        self._log(f"launching SCIA Engineer (visible={self._visible})...")
-        self._env.RunSCIAEngineer(mode)
-        if self.foreign_at_start and not our_scia_processes():
-            raise RuntimeError("no SCIA was started")  # no point waiting for a HubServer
+        RunSCIAEngineer answers False when SCIA's own start limit (about 30 s) has passed; its HubServer never
+        comes after that, so the half-started SCIA is stopped and started once more right away.
+        """
+        environment = _environment_class()
+        mode = environment.GuiMode.ShowWindowShow if self._visible else environment.GuiMode.ShowWindowShowMinNoActive
+        gave_up: list[float] = []
+        for attempt in range(1, _START_TRIES + 1):
+            self.start_tries = attempt
+            self._clicker.new_start()
+            self._env = environment(str(self._paths.install_folder), str(self._our_temp), "1.0.0.0")
+            self._log(f"launching SCIA Engineer (visible={self._visible})"
+                      + (f", try {attempt} of {_START_TRIES}" if attempt > 1 else "") + "...")
+            began = time.time()
+            ok = bool(self._env.RunSCIAEngineer(mode))
+            if self.foreign_at_start and not our_scia_processes():
+                raise RuntimeError("no SCIA was started")  # no point waiting or trying again
+            if ok:
+                return True
+            gave_up.append(time.time() - began)
+            self._log(f"SCIA's own start gave up after {gave_up[-1]:.0f} s (try {attempt} of {_START_TRIES})")
+            self._drop_failed_start()
+            if self._shutdown.is_set():
+                return False
+        raise SciaStartFailed(START_FAILED.format(tries=len(gave_up), seconds=sum(gave_up) / len(gave_up)))
 
-        # Wait for HubServer to spawn — signal that SCIA is fully ready
+    def _drop_failed_start(self) -> None:
+        """Let go of a start SCIA gave up on: dispose its environment, stop the processes it left."""
+        try:
+            self._env.Dispose()  # 0.14 s on a half-started SCIA (docs/verify/scia-start.md)
+        except Exception as e:
+            self._log(f"Dispose after a failed start: {e}")
+        self._env = None
+        self._owned_pids()  # into the ledger, so the next line finds them
+        kill_remembered(only_mine=True)
+
+    def _wait_for_hubserver(self) -> bool:
+        """SCIA is fully ready when its HubServer runs. False: the session was closed meanwhile."""
         self._log("waiting for HubServer...")
-        deadline = time.time() + 180
+        deadline = time.time() + _HUBSERVER_WAIT_S
         while time.time() < deadline:
             if self._shutdown.is_set():
-                return
+                return False
             if any("hubserver" in _name_of(p) for p in our_scia_processes()):
                 self._log("HubServer ready")
-                break
+                return True
             time.sleep(1)
-        else:
-            raise RuntimeError("HubServer did not spawn within 3 minutes")
+        raise RuntimeError(f"HubServer did not spawn within {_HUBSERVER_WAIT_S // 60} minutes")
+
+    def _sta_loop(self) -> None:
+        if not self._start_scia() or not self._wait_for_hubserver():
+            return
 
         self._started.set()
 

@@ -23,9 +23,10 @@ from typing import Any
 
 import psutil
 
+from .home import llsm_home
 from .mcp_guard import TOKEN_HEADER
 
-LLSM_HOME = Path.home() / ".llsm"
+LLSM_HOME = llsm_home()
 PID_FILE = LLSM_HOME / "mcp.pid"
 PORT_FILE = LLSM_HOME / "mcp.port"
 # Legacy session-id file. Owned and migrated by llsm.history; this module no
