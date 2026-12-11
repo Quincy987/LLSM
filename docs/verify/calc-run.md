@@ -101,6 +101,9 @@ onvoldoende … Overzichtstekeningen … verder met gereduceerde functionaliteit
 Licence selection unchanged all day (selected: SEN.ED.FEM_002, SEN.ED.PR.EN_007 and others; not
 selected: SEN.ED.FUN.EN_002, SEN.ED.STA.EN_003). Three starts failed because the licence check took
 over 3 minutes (HubServer limit); each worked on the next try.
+(Note 2026-12-11, docs/verify/scia-start.md: SCIA's own start gives up after about 30 s and LLSM then
+waited 3 minutes for a HubServer that never comes; LLSM now starts SCIA again at once. Whether these
+starts were the same is not known: no logs are left.)
 
 ## What changed in LLSM
 
@@ -251,6 +254,8 @@ whole model, not per member. Reactions are not in this start model's export.
 
 SCIA's start-up licence check took over 3 minutes four times today (the HubServer limit); the live
 tests try the start up to three times. That limit is older than this change.
+(Note 2026-12-11: see the note above and docs/verify/scia-start.md; whether these were the same is not
+known.)
 
 ## 2026-11-25: materials, sections and free motions (try 19 and try 20)
 

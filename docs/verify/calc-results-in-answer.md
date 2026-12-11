@@ -162,8 +162,11 @@ checks were run again on the final commit:
   invented). A turn where the chat itself failed counts as "no numbers" and is also counted under errors
   in the summary (0 in these runs). The trial's exit code is 0 only when every build run passed and every
   calculating turn gave SCIA's numbers.
-- **SCIA's first start failed in all three live panel runs today** (HubServer did not spawn after SCIA's
-  own "Server start timeout"; the next launch worked each time, costing about 3 to 6 minutes). Known
-  before and not touched here, but three in three is a pattern: worth its own look.
+- **SCIA's first start failed in all three live panel runs today.** Found on 2026-12-11
+  (docs/verify/scia-start.md): the harness gave each panel an empty Windows profile, which SCIA inherits,
+  and SCIA's own start gives up after about 30 s; LLSM then waited 3 minutes for a HubServer that never
+  comes. Since then LLSM starts SCIA again at once, and the checks keep the real profile and move only
+  LLSM's own folder (`LLSM_HOME`). For the same reason the "licence choice file unchanged" checks above
+  (row 6 and section 7) said nothing: SCIA never read the owner's file in these runs.
 - Unchanged from v0.3.23: values the engineer did not give (no rule yet), a reasoning setting, the
   saved-model writers next to LLSM's own SCIA.

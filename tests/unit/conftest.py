@@ -1,8 +1,17 @@
 """Shared pytest fixtures for the unit tests."""
 from __future__ import annotations
 
+import atexit
 import os
+import shutil
 import sys
+import tempfile
+
+# The unit tests never write into the engineer's own LLSM folder: importing the panel opens its logs there and
+# copies all output into them. Set before any llsm module is imported (their paths are fixed at import).
+_STATE = tempfile.mkdtemp(prefix="llsm_unit_state_")
+os.environ["LLSM_HOME"] = _STATE
+atexit.register(shutil.rmtree, _STATE, ignore_errors=True)
 
 # Make `import llsm.*` work without an editable install.
 _ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "src"))

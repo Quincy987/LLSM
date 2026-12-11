@@ -19,10 +19,12 @@ import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from .home import llsm_home
+
 OK, WARN, FAIL = "OK", "WARN", "FAIL"
 
 _PACKAGES = (("pythonnet", "pythonnet"), ("pywin32", "win32api"), ("psutil", "psutil"), ("mcp", "mcp"))
-_LLSM_HOME = Path.home() / ".llsm"
+_LLSM_HOME = llsm_home()
 _PROTECTION = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "SCIA" / "Protection"
 
 

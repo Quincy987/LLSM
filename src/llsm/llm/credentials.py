@@ -26,8 +26,10 @@ import os
 from pathlib import Path
 from typing import Optional
 
+from ..home import llsm_home
 
-_LLSM_HOME = Path.home() / ".llsm"
+
+_LLSM_HOME = llsm_home()
 _CREDS_FILE = _LLSM_HOME / "credentials.dat"
 _KEYRING_SERVICE = "llsm"
 _DEFAULT_PROFILE = "default"
@@ -205,7 +207,7 @@ def set_credential(
     raise RuntimeError(
         "Could not store credential: keyring is unavailable and DPAPI file "
         "fallback also failed. Check that keyring is installed "
-        "(`pip install llsm[wizard]`) or that ~/.llsm is writable."
+        f"(`pip install llsm[wizard]`) or that {_LLSM_HOME} is writable."
     )
 
 

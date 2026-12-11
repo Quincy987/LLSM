@@ -13,7 +13,9 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-_LLSM_HOME = Path.home() / ".llsm"
+from .home import llsm_home
+
+_LLSM_HOME = llsm_home()
 try:
     _LLSM_HOME.mkdir(parents=True, exist_ok=True)
 except Exception:

@@ -7,7 +7,8 @@ export needs an XML IO document in the project, and only SCIA's GUI can make one
 pushed into a copy of a model that already has one: the start model.
 
 It is not in the repository (36 MB, an internal app's file). ``llsm start-model <template.esa>``
-stores a SCIA-24 copy of a template at ``~/.llsm/start_model.esa`` (or ``LLSM_START_MODEL``);
+stores a SCIA-24 copy of a template at ``start_model.esa`` in LLSM's own folder (``~/.llsm``, or
+``LLSM_HOME``), or at ``LLSM_START_MODEL``;
 the tested template is the kademuren app's ``app/segment/scia_integration/scia/model.esa``.
 
 The start model holds SCIA's material library (487 names), 31 cross-sections, load group LG1 and
@@ -22,10 +23,11 @@ import tempfile
 import time
 from pathlib import Path
 
+from ..home import llsm_home
 from .esa_file import names_by_table, saved_by_version
 
 ENV = "LLSM_START_MODEL"
-DEFAULT = Path.home() / ".llsm" / "start_model.esa"
+DEFAULT = llsm_home() / "start_model.esa"
 EXPORT_TABLE = "Interne 1D-krachten"   # the export must hold this table, per result class
 MATERIALS_TABLE = "EP_Material.EP_Material.1"
 # Tables whose names a chat model must not reuse (each continues in the blocks after its header).

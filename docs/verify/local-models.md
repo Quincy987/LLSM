@@ -94,7 +94,9 @@ was 4,884 tokens with the 18 tools; the server ran with 12,288.
 ## The menu, end to end
 
 The real panel, started with an isolated home folder (no change to the owner's settings), a local
-server URL saved, and a Gemini chat active with no message sent. SCIA's start, push and calculate
+server URL saved, and a Gemini chat active with no message sent. (Note 2026-12-11: that isolated home was
+a `USERPROFILE` override; a SCIA started from it runs in an empty Windows profile. Here SCIA was stubbed,
+so nothing was affected; checks now move only LLSM's own folder with `LLSM_HOME`, docs/verify/scia-start.md.) SCIA's start, push and calculate
 answer as in the trial. (One run whose calculate stub answered a bare "ok" while the results tools
 said "no results" sent the model into a rebuild loop until the 40-turn limit: tool answers that
 contradict each other cost a local model the whole chat.)
