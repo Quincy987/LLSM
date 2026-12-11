@@ -68,7 +68,8 @@ real profile (00:50, notice not answered)                  2.2            16.0  
   terminated manually!". SCIA has to reach its licence check within about 30 s; a first start in a new
   Windows profile, a busy PC or a slow licence server can take longer. Try again; if it keeps failing,
   start SCIA once by hand and close it." Next to another SCIA that started nothing of ours there is still
-  no retry. The session has `start_tries` and `ready`.
+  no retry. A session closed meanwhile starts no further SCIA (checked before every start, also right
+  after the environment is made, which took 1.4 to 14.7 s). The session has `start_tries` and `ready`.
 - `src/llsm/scia/autoclick.py`: `new_start()`, so the licence notices of a second start are seen again.
 - `src/llsm/scia/tools.py`: `launch_scia` adds `second_start: true` when that call needed the second start.
   Tool descriptions and instructions unchanged.
@@ -83,8 +84,8 @@ real profile (00:50, notice not answered)                  2.2            16.0  
 
 | # | Check | Result |
 |---|---|---|
-| 1 | Unit tests | PASS: 729 passed (was 716); the tool-list comparison untouched |
-| 2 | A start SCIA gives up on, made on purpose | PASS: SCIA gave up after 32 s, the second start began 4.6 s later, ready after 64.1 s in total, `start_tries` 2, nothing left after close |
+| 1 | Unit tests | PASS: 730 passed (was 716); the tool-list comparison untouched |
+| 2 | A start SCIA gives up on, made on purpose | PASS: SCIA gave up after 32 s, the second start began 4.6 s later, ready after 64.1 s in total, `start_tries` 2, nothing left after close. Again on the final reviewed code: ready after 66.9 s, the log quoting SCIA's reason, nothing left |
 | 3 | A normal start in the real profile | PASS for the fix, and a finding: SCIA's own start gave up after 32 s without anything provoked; the second start was ready after 160.6 s in total (its licence notice came 80 s after launch) |
 | 4 | Both starts given up | PASS (second attempt): the plain message after 72.3 s, nothing left. The first attempt could not hold the second SCIA suspended; it started and was ready after 65 s. After the review the message carries SCIA's own reason: run again, message after 72.5 s with "Server start timeout ...", nothing left |
 | 5 | Real panel, Claude Code route, real profile, `LLSM_HOME` temp | PASS: SCIA started on the first try; 45,0 kNm and 1,673 mm, then after "Maak de overspanning 8 m en reken opnieuw." 80,0 kNm and 5,25 mm, SCIA's numbers both times (turns 120.5 s and 37.2 s) |

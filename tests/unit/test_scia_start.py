@@ -25,7 +25,7 @@ class FakeProcess:
 class Started:
     """A session whose start runs on a plain thread against a fake SCIA that answers as told."""
 
-    def __init__(self, monkeypatch, answers, foreign=(), on_run=None):
+    def __init__(self, monkeypatch, answers, foreign=(), on_run=None, on_make=None):
         paths = type("P", (), {"temp_folder": Path.cwd(), "install_folder": Path.cwd()})()
         monkeypatch.setattr(session_module.loader, "load", lambda: paths)
         monkeypatch.setattr(session_module.Path, "mkdir", lambda *a, **k: None)
@@ -44,9 +44,13 @@ class Started:
             def __init__(self, install, temp, version):
                 self.disposed = False
                 self.ErrorRepository = type("Errors", (), {"GetErrorsInfo": lambda _: started.reason})()
+                self.ran = False
                 started.made.append(self)
+                if on_make is not None:
+                    on_make(started)
 
             def RunSCIAEngineer(self, mode):
+                self.ran = True
                 ok = started.answers.pop(0)
                 started.running = [FakeProcess("SciaEngineer.exe")]
                 if ok:
@@ -138,6 +142,17 @@ def test_a_session_closed_during_a_failed_start_does_not_start_again(monkeypatch
     started.session._sta_thread.join(5)
     assert len(started.made) == 1 and started.stopped == 1 and started.hub_waits == 0
     assert not started.session.ready and started.session._failure is None
+
+
+def test_a_session_closed_while_the_second_start_is_made_starts_no_scia(monkeypatch):
+    def close_at_the_second(started):
+        if len(started.made) == 2:
+            started.session._shutdown.set()
+
+    started = Started(monkeypatch, [False, True], on_make=close_at_the_second)
+    started.session._sta_thread.join(5)
+    assert [env.ran for env in started.made] == [True, False]  # the second SCIA was never started
+    assert started.stopped == 1 and started.running == [] and not started.session.ready
 
 
 def test_a_new_start_listens_for_licence_notices_again():

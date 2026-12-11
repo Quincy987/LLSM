@@ -28,11 +28,11 @@ from . import loader
 from ..home import llsm_home
 
 SESSIONS_FILE = llsm_home() / "scia_sessions.json"
-# A start SCIA gives up on returns after about 30 s (measured 31.6 s, docs/verify/scia-start.md); two tries,
-# a waiting licence notice and the HubServer wait fit well inside this and inside the tool client's 300 s.
+# A start SCIA gives up on returns after about 30 s (measured 31.6 s, docs/verify/scia-start.md); two tries and
+# the HubServer wait normally fit inside this (the slowest measured: 160 s) and inside the tool client's 300 s.
 _LAUNCH_LIMIT_S = 420
 _DIALOG_GRACE_S = 5.0  # a window that goes away by itself interrupts nothing
-_START_TRIES = 2  # SCIA's own start gives up now and then; the next start right after it worked every time
+_START_TRIES = 2  # SCIA's own start gives up now and then; the next start right after it worked each time seen
 _HUBSERVER_WAIT_S = 180
 
 START_FAILED = (
@@ -267,9 +267,13 @@ class SciaSession:
         failed: list[float] = []
         reason = ""
         for attempt in range(1, _START_TRIES + 1):
+            if self._shutdown.is_set():  # closed meanwhile (also while the last failed start was stopped)
+                return False
             self.start_tries = attempt
             self._clicker.new_start()
             self._env = environment(str(self._paths.install_folder), str(self._our_temp), "1.0.0.0")
+            if self._shutdown.is_set():  # closed while the environment was made: a SCIA started now stays behind
+                return False
             self._log(f"launching SCIA Engineer (visible={self._visible})"
                       + (f", try {attempt} of {_START_TRIES}" if attempt > 1 else "") + "...")
             began = time.time()
@@ -282,8 +286,6 @@ class SciaSession:
             reason = _start_reason(self._env) or "no reason given"
             self._log(f"SCIA's start failed after {failed[-1]:.0f} s (try {attempt} of {_START_TRIES}): {reason}")
             self._drop_failed_start()
-            if self._shutdown.is_set():
-                return False
         raise SciaStartFailed(START_FAILED.format(tries=len(failed), seconds=sum(failed) / len(failed), reason=reason))
 
     def _drop_failed_start(self) -> None:
