@@ -101,6 +101,7 @@ def test_a_start_scia_gives_up_on_is_tried_once_more(monkeypatch):
         assert started.hub_waits == 1  # only after the start that worked
     finally:
         started.close()
+    assert not started.session.ready  # closed
 
 
 def test_two_starts_scia_gives_up_on_end_in_a_plain_message(monkeypatch):

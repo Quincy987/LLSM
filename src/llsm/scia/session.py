@@ -206,8 +206,8 @@ class SciaSession:
 
     @property
     def ready(self) -> bool:
-        """SCIA has started and takes calls."""
-        return self._started.is_set()
+        """SCIA has started and takes calls (not after close)."""
+        return self._started.is_set() and not self._shutdown.is_set()
 
     def start(self) -> None:
         """Launch SCIA, or keep waiting for a launch already under way.

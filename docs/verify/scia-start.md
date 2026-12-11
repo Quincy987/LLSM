@@ -51,8 +51,8 @@ real profile (00:50, notice not answered)                  2.2            16.0  
   then it returns); a new environment in the same process starts normally after that.
 - In the empty profile SCIA used its default licence choice, which includes two editions the owner
   deselected (SEN.ED.FUN.EN_002, SEN.ED.STA.EN_003). So the "licence choice file unchanged" checks in the
-  verify documents of v0.3.19, v0.3.23 and v0.3.24 said nothing: SCIA never read the owner's file in those
-  runs.
+  verify documents of v0.3.23 and v0.3.24 said nothing: SCIA never read the owner's file in those runs
+  (v0.3.19's panel check ran in an empty profile too, but with SCIA stubbed and no such check).
 - The owner's own `~/.llsm/mcp.log` (May to mid-November) holds 15 launches, all fine. The three or four
   slow starts of 2026-11-25 in the real profile (docs/verify/calc-run.md) left no logs: whether they were
   the same limit is not known.
