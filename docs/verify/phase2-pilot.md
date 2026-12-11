@@ -49,6 +49,9 @@ is gone and the LLSM tools still work.
 Of the five launches through this code, one ended after about six minutes in "HubServer did not spawn", right after the cached
 licence token had expired; the two launches after it, one the same script, took 20 to 24 s. The error reached the caller and
 the session was cleaned up, so a retry works. The cause is not known.
+(Note 2026-12-11, docs/verify/scia-start.md: SCIA's own start gives up after about 30 s, and LLSM then
+waited 3 minutes for a HubServer that never comes; LLSM now starts SCIA again at once. Whether this launch
+was the same is not known: no logs are left.)
 
 ## Dependency pin
 

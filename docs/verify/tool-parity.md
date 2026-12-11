@@ -159,6 +159,9 @@ the Professional Edition was taken by colleagues; that notice was answered with 
 (`LLSM_ANSWER_LICENCE_NOTICES=1`, as in docs/verify/calc-run.md). SCIA's licence selection file
 (`UserSelection.json`) was unchanged afterwards (same checksum and time). The first attempt without that
 setting stopped at the notice: LLSM said so and kept the model, as designed.
+(Note 2026-12-11, docs/verify/scia-start.md: that isolated home folder was a `USERPROFILE` override, which
+SCIA inherits; SCIA ran in an empty Windows profile with its default licence choice, so the unchanged
+`UserSelection.json` said nothing. Checks now move only LLSM's own folder, with `LLSM_HOME`.)
 
 | Turn (natural Dutch) | Tool calls | Result |
 |---|---|---|
@@ -192,6 +195,8 @@ hid `~\Documents` from the server, and its local turn hit the model server while
 No regression found: every number came from SCIA through the result tools, and the edit used the edit
 tools, as before. The first try additionally had one `launch_scia` that hit the 3-minute HubServer limit
 (the licence check, known from docs/verify/calc-run.md) and worked on the second call.
+(Note 2026-12-11: SCIA's own start had given up after about 30 s, in the empty profile above; LLSM then
+waited 3 minutes for nothing. LLSM now starts it again at once: docs/verify/scia-start.md.)
 
 ### 7. Switch from Claude Code to a local model mid-session
 

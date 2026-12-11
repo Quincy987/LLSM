@@ -40,6 +40,8 @@ Optional extras:
 .venv\Scripts\pip install -e .[openai]   # needed for local models / OpenAI-compatible servers
 ```
 
+LLSM keeps its own state (chats, settings, logs, credentials file, start model) in `~/.llsm`. Set `LLSM_HOME` to a folder to use another one, e.g. for a test that must leave your chats alone. Never point `USERPROFILE` or `HOME` elsewhere for that: SCIA, started by LLSM, inherits them and then starts in an empty Windows profile, with its first-run setup and its default licence choice ([`docs/verify/scia-start.md`](docs/verify/scia-start.md)).
+
 There are three ways to hook up an LLM — pick one below.
 
 ---
