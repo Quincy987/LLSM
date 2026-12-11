@@ -91,6 +91,7 @@ real profile (00:50, notice not answered)                  2.2            16.0  
 | 5 | Real panel, Claude Code route, real profile, `LLSM_HOME` temp | PASS: SCIA started on the first try; 45,0 kNm and 1,673 mm, then after "Maak de overspanning 8 m en reken opnieuw." 80,0 kNm and 5,25 mm, SCIA's numbers both times (turns 120.5 s and 37.2 s) |
 | 6 | Licence choice | PASS: `UserSelection.json` md5 94b1db7d98386aa3310cba977ec73f36 and `UserSelection` 7e0c2f0fbc7cfc118101a2293f81e14c before and after every check (backup kept in the t750 folder) |
 | 7 | Nothing left | PASS: no SCIA, ESA_XML or tool-server process, port 8765 free, `Documents\LLSM demo` unchanged (28 files), the real `~/.llsm` untouched by the checks |
+| 8 | The final reviewed code | PASS: 730 unit tests; the launch tool on real SCIA with its first start made to fail answered `ok` and `second_start: true` (ready after 65.8 s), a second call answered without it, the closed session reported not ready, nothing left; the real panel on the Claude Code route again 45,0 kNm / 1,673 mm and 80,0 kNm / 5,25 mm, SCIA on the first start; licence choice, demo folder and the real `~/.llsm` unchanged |
 
 How the checks ran: `session_probe.py` starts a `SciaSession` (the product's own class, this branch) with
 the real `USERPROFILE`, `LLSM_HOME` in a temp folder and `LLSM_ANSWER_LICENCE_NOTICES=1` (the licence notice
