@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## v0.3.25 — SCIA's start tried again at once (2026-12-11)
+
 ### Fixed
 - **Een SCIA-start die mislukt, wordt meteen opnieuw geprobeerd in plaats van na 3 minuten wachten een fout.** SCIA's eigen start geeft het op als SCIA niet binnen ongeveer 30 s bij zijn licentiecontrole is (gezien bij de eerste start in een nieuw Windows-profiel en één keer gewoon in je eigen profiel; een licentievraag die daarna op antwoord wacht telt niet mee). LLSM las dat antwoord niet en wachtte daarna nog 3 minuten op iets wat niet meer kwam, waarna de stap mislukte. Nu ziet LLSM het direct, stopt die half gestarte SCIA en start er één keer een nieuwe. Gemeten: een start die SCIA opgaf was na 64 s alsnog klaar, waar het eerst na 3,5 minuten mislukte; geeft ook de tweede start het op, dan volgt na 72 s een gewone melding met SCIA's eigen reden en wat je kunt doen. In je eigen profiel gaf SCIA's eerste start het op 11 december ook één keer op; de tweede start werkte. De eerste-start-fouten in de tests van 10 december kwamen vooral door de testopzet: die liet SCIA in een leeg Windows-profiel starten. docs/verify/scia-start.md
 
