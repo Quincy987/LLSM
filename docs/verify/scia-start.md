@@ -43,6 +43,10 @@ real profile (00:50, notice not answered)                  2.2            16.0  
 - So the limit is close: licences at 28 s passed, at 34.8 s SCIA gave up. Not "the first start in a
   process" (a new process with a filled profile started in 29 s), and not expired tokens (they are fetched
   at every start and are valid for an hour).
+- The limit covers SCIA's start up to about its licence check, not what comes after: a licence notice
+  waiting for an answer does not count. In the real profile at 00:50 `RunSCIAEngineer` had still not
+  answered 115 s after the call while the notice waited (stopped there), and in check 3 below the second
+  start got its notice 80 s after launch and was ready anyway.
 - Disposing the environment of a start SCIA gave up on took 0.14 s ("Failed calling ESAAppQuit function",
   then it returns); a new environment in the same process starts normally after that.
 - In the empty profile SCIA used its default licence choice, which includes two editions the owner
@@ -55,13 +59,16 @@ real profile (00:50, notice not answered)                  2.2            16.0  
 
 ## What changed
 
-- `src/llsm/scia/session.py`: `_start_scia` reads `RunSCIAEngineer`'s answer. On False it logs "SCIA's own
-  start gave up after N s (try i of 2)", disposes that environment, stops the SCIA processes it left (from
-  the session's own ledger only) and starts again, at most `_START_TRIES` = 2 times. The 180 s HubServer
-  wait is only reached after a True. After two give-ups: `SciaStartFailed`, "SCIA's own start gave up 2
-  times, each after about 32 s. Usual causes: a slow licence service, or the first start of SCIA in a new
-  Windows profile. Try again; if it keeps failing, start SCIA once by hand and close it." Next to another
-  SCIA that started nothing of ours there is still no retry. The session has `start_tries` and `ready`.
+- `src/llsm/scia/session.py`: `_start_scia` reads `RunSCIAEngineer`'s answer. On False it reads SCIA's own
+  reason (its OpenAPI `ErrorRepository`, "Error 0: Msg: ... Ex: ..."), logs "SCIA's start failed after N s
+  (try i of 2): <reason>", disposes that environment, stops the SCIA processes it left (from the
+  session's own ledger only) and starts again, at most `_START_TRIES` = 2 times. The 180 s HubServer wait
+  is only reached after a True. After two failures: `SciaStartFailed`, measured text: "SCIA's start failed
+  2 times, after about 31 s each; SCIA said "Server start timeout. SCIA Engineer Application must be
+  terminated manually!". SCIA has to reach its licence check within about 30 s; a first start in a new
+  Windows profile, a busy PC or a slow licence server can take longer. Try again; if it keeps failing,
+  start SCIA once by hand and close it." Next to another SCIA that started nothing of ours there is still
+  no retry. The session has `start_tries` and `ready`.
 - `src/llsm/scia/autoclick.py`: `new_start()`, so the licence notices of a second start are seen again.
 - `src/llsm/scia/tools.py`: `launch_scia` adds `second_start: true` when that call needed the second start.
   Tool descriptions and instructions unchanged.
@@ -76,10 +83,10 @@ real profile (00:50, notice not answered)                  2.2            16.0  
 
 | # | Check | Result |
 |---|---|---|
-| 1 | Unit tests | PASS: 728 passed (was 716); the tool-list comparison untouched |
+| 1 | Unit tests | PASS: 729 passed (was 716); the tool-list comparison untouched |
 | 2 | A start SCIA gives up on, made on purpose | PASS: SCIA gave up after 32 s, the second start began 4.6 s later, ready after 64.1 s in total, `start_tries` 2, nothing left after close |
 | 3 | A normal start in the real profile | PASS for the fix, and a finding: SCIA's own start gave up after 32 s without anything provoked; the second start was ready after 160.6 s in total (its licence notice came 80 s after launch) |
-| 4 | Both starts given up | PASS (second attempt): the plain message after 72.3 s, nothing left. The first attempt could not hold the second SCIA suspended; it started and was ready after 65 s |
+| 4 | Both starts given up | PASS (second attempt): the plain message after 72.3 s, nothing left. The first attempt could not hold the second SCIA suspended; it started and was ready after 65 s. After the review the message carries SCIA's own reason: run again, message after 72.5 s with "Server start timeout ...", nothing left |
 | 5 | Real panel, Claude Code route, real profile, `LLSM_HOME` temp | PASS: SCIA started on the first try; 45,0 kNm and 1,673 mm, then after "Maak de overspanning 8 m en reken opnieuw." 80,0 kNm and 5,25 mm, SCIA's numbers both times (turns 120.5 s and 37.2 s) |
 | 6 | Licence choice | PASS: `UserSelection.json` md5 94b1db7d98386aa3310cba977ec73f36 and `UserSelection` 7e0c2f0fbc7cfc118101a2293f81e14c before and after every check (backup kept in the t750 folder) |
 | 7 | Nothing left | PASS: no SCIA, ESA_XML or tool-server process, port 8765 free, `Documents\LLSM demo` unchanged (28 files), the real `~/.llsm` untouched by the checks |
@@ -103,8 +110,9 @@ check (seconds from start())          try 1 gave up   try 2 launched   ready / m
 
 - **Why SCIA was slow in the real profile at 01:21** is not known: its startup screen came 24 s after the
   process instead of 2 s, as in an empty profile. Measured once; the retry covered it.
-- **A slow licence service can still take long:** in check 3 the second start waited 80 s for its licence
-  notice. Two tries can still both miss the limit; the message then says so in plain words.
+- **A slow start can still take long:** in check 3 the second start waited 80 s for its licence notice
+  (not counted by the limit, see above), 160 s in all. Two tries can still both miss the limit; the
+  message then says so, with SCIA's own reason.
 - **The licence notice is answered only with `LLSM_ANSWER_LICENCE_NOTICES=1`.** Without it the tool waits
   for the engineer, as before.
 - **Older slow starts** (2026-11-25, docs/verify/calc-run.md; the pilot, docs/verify/phase2-pilot.md): no

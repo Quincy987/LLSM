@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import re
 import threading
 import time
 from pathlib import Path
@@ -35,9 +36,9 @@ _START_TRIES = 2  # SCIA's own start gives up now and then; the next start right
 _HUBSERVER_WAIT_S = 180
 
 START_FAILED = (
-    "SCIA's own start gave up {tries} times, each after about {seconds:.0f} s. Usual causes: a slow licence "
-    "service, or the first start of SCIA in a new Windows profile. Try again; if it keeps failing, start SCIA "
-    "once by hand and close it."
+    "SCIA's start failed {tries} times, after about {seconds:.0f} s each; SCIA said \"{reason}\". SCIA has to "
+    "reach its licence check within about 30 s; a first start in a new Windows profile, a busy PC or a slow "
+    "licence server can take longer. Try again; if it keeps failing, start SCIA once by hand and close it."
 )
 
 
@@ -50,6 +51,20 @@ def _environment_class():
     from SCIA.OpenAPI import Environment
 
     return Environment
+
+
+# SCIA's OpenAPI lists its errors as "Error 0: Msg: <message> Ex: <exception>" (seen 2026-12-11).
+_ERROR_ENTRY = re.compile(r"Error \d+:\s*Msg:\s*(.*?)\s*Ex:\s*(.*?)\s*(?=Error \d+:|$)", re.S)
+
+
+def _start_reason(env) -> str:
+    """Why SCIA's start failed, as its OpenAPI recorded it (e.g. "Server start timeout. ..."), on one line."""
+    try:
+        text = str(env.ErrorRepository.GetErrorsInfo() or "")
+    except Exception:
+        return ""
+    entries = [message + (f" ({exception})" if exception else "") for message, exception in _ERROR_ENTRY.findall(text)]
+    return " ".join((" ".join(entries) if entries else text).split())[:300]
 
 
 def our_scia_processes() -> list[psutil.Process]:
@@ -243,12 +258,14 @@ class SciaSession:
     def _start_scia(self) -> bool:
         """Start SCIA, at most _START_TRIES times. True: SCIA said it started; False: the session was closed.
 
-        RunSCIAEngineer answers False when SCIA's own start limit (about 30 s) has passed; its HubServer never
-        comes after that, so the half-started SCIA is stopped and started once more right away.
+        RunSCIAEngineer answers False when the start failed, mostly because SCIA did not reach its licence
+        check within its own limit of about 30 s; its HubServer never comes after that, so the half-started
+        SCIA is stopped and started once more right away.
         """
         environment = _environment_class()
         mode = environment.GuiMode.ShowWindowShow if self._visible else environment.GuiMode.ShowWindowShowMinNoActive
-        gave_up: list[float] = []
+        failed: list[float] = []
+        reason = ""
         for attempt in range(1, _START_TRIES + 1):
             self.start_tries = attempt
             self._clicker.new_start()
@@ -261,12 +278,13 @@ class SciaSession:
                 raise RuntimeError("no SCIA was started")  # no point waiting or trying again
             if ok:
                 return True
-            gave_up.append(time.time() - began)
-            self._log(f"SCIA's own start gave up after {gave_up[-1]:.0f} s (try {attempt} of {_START_TRIES})")
+            failed.append(time.time() - began)
+            reason = _start_reason(self._env) or "no reason given"
+            self._log(f"SCIA's start failed after {failed[-1]:.0f} s (try {attempt} of {_START_TRIES}): {reason}")
             self._drop_failed_start()
             if self._shutdown.is_set():
                 return False
-        raise SciaStartFailed(START_FAILED.format(tries=len(gave_up), seconds=sum(gave_up) / len(gave_up)))
+        raise SciaStartFailed(START_FAILED.format(tries=len(failed), seconds=sum(failed) / len(failed), reason=reason))
 
     def _drop_failed_start(self) -> None:
         """Let go of a start SCIA gave up on: dispose its environment, stop the processes it left."""

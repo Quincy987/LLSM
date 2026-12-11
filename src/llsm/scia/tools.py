@@ -276,7 +276,7 @@ def launch_scia(ctx: LlsmContext, visible: bool = False) -> dict:
     if session.foreign_at_start:
         result["warning"] = "Another SCIA is running on this computer; LLSM leaves it alone."
     if not was_ready and session.start_tries > 1:
-        result["second_start"] = True  # SCIA's own start gave up once; the next one worked
+        result["second_start"] = True  # SCIA's first start failed; the next one worked
     return result
 
 

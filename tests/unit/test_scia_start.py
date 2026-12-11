@@ -30,6 +30,7 @@ class Started:
         monkeypatch.setattr(session_module.loader, "load", lambda: paths)
         monkeypatch.setattr(session_module.Path, "mkdir", lambda *a, **k: None)
         self.answers = list(answers)
+        self.reason = "Server start timeout. SCIA Engineer Application\nmust be terminated manually!"
         self.made: list = []
         self.stopped = 0
         self.hub_waits = 0
@@ -42,6 +43,7 @@ class Started:
 
             def __init__(self, install, temp, version):
                 self.disposed = False
+                self.ErrorRepository = type("Errors", (), {"GetErrorsInfo": lambda _: started.reason})()
                 started.made.append(self)
 
             def RunSCIAEngineer(self, mode):
@@ -99,8 +101,11 @@ def test_a_start_scia_gives_up_on_is_tried_once_more(monkeypatch):
 def test_two_starts_scia_gives_up_on_end_in_a_plain_message(monkeypatch):
     started = Started(monkeypatch, [False, False])
     try:
-        with pytest.raises(SciaStartFailed, match=r"gave up 2 times.*licence.*by hand"):
+        with pytest.raises(SciaStartFailed) as caught:
             started.session.start()
+        message = str(caught.value)
+        assert "failed 2 times" in message and "by hand" in message
+        assert "SCIA said \"Server start timeout. SCIA Engineer Application must be terminated manually!\"" in message
         assert started.session.start_tries == 2 and len(started.made) == 2
         assert started.stopped == 2 and started.running == []  # nothing of it left
         assert started.hub_waits == 0  # never a 3-minute wait for a HubServer that does not come
@@ -194,3 +199,25 @@ def test_no_module_builds_the_state_folder_itself():
     offenders = [str(p.relative_to(source)) for p in source.rglob("*.py")
                  if p.name != "home.py" and '".llsm"' in p.read_text(encoding="utf-8")]
     assert offenders == []
+
+
+def _env_saying(text):
+    class Env:
+        class ErrorRepository:
+            @staticmethod
+            def GetErrorsInfo():
+                return text
+
+    return Env()
+
+
+def test_the_reason_is_read_from_scias_own_errors_and_kept_to_one_line():
+    # the format SCIA 24 gave on 2026-12-11 (docs/verify/scia-start.md)
+    seen = "Error 0: Msg: Server start timeout. SCIA Engineer Application must be terminated manually! Ex: \r\n"
+    assert session_module._start_reason(_env_saying(seen)) == \
+        "Server start timeout. SCIA Engineer Application must be terminated manually!"
+    two = "Error 0: Msg: Failed calling ESAAppOpen - general error! Ex: COMException\r\nError 1: Msg: Other Ex: "
+    assert session_module._start_reason(_env_saying(two)) == "Failed calling ESAAppOpen - general error! (COMException) Other"
+    assert session_module._start_reason(_env_saying("Unable to create DCOM\r\nserver!")) == "Unable to create DCOM server!"
+    assert session_module._start_reason(object()) == ""  # no error store: no reason, no crash
+
