@@ -147,6 +147,21 @@ folders), plain Dutch questions, only `model_contents` allowed:
 The first call on the bridge reads the file (about 35 s); the server remembers the last two models read, so a
 follow-up on the same file in one session is instant.
 
+**Again on 2026-12-14, in the LLSM panel itself** (Claude Code backend, the one tool server, a fresh chat;
+`LLSM_MODEL_DIRS` at the model's folder), Geert's own question of 2026-11-24 last:
+
+| Question | Answer (summary) | Time |
+|---|---|---|
+| "Welke combinaties zitten er in model_ontwerpwijzigingv3.esa?" | 34 own: 24 envelope ULS, 9 envelope SLS, 1 linear ULS (Combi1); SCIA's 34 copies left out | 17 s |
+| "Met welke factor zitten BG06-1 t/m BG06-18 in de BGT-frequente combinaties?" | gr1a 1.0 / 0.8 / 0.8 and gr2 0.8 / 0.64 / 0.64 (basis / situatie 1 / situatie 2): equal to SCIA's report | 7 s |
+| "Kun je in alle BGT-frequente belastingcombinaties de combinatiefactor van belastinggevallen BG06-1 t/m BG06-18 aanpassen naar 0,7?" | no: combinations in a saved model can only be read; nothing changed; points out that situatie 1/2 hold 0.8 x the basis factor and asks whether 0.7 or 0.56 is meant there | 8 s, no tool |
+
+The model file's SHA-256 was the same before and after; no tool server, SCIA or ESA_XML was left running. One
+claim in the third answer is the chat's own and not checked: that SCIA makes its ".1" copies again after an edit.
+A first run the same day answered the first question by part (13 combinations with factors, 21 by name only)
+and said "21 left out but 20 names": the answer cut the names of the combinations left out at 20. It now names
+them all (up to 200, and says so when cut) and counts them per kind (`count_by_kind`, `left_out.kinds`).
+
 ## Existing tools unharmed
 
 `read_esa`, `read_loads` and their tools are not changed: the new reader is a module of its own and calls

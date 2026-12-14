@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - **Controle van wat LLSM uit een model leest tegen het rapport dat SCIA er zelf van afdrukte.** Een nieuw script (`scripts/check_against_scia_report.py --model <esa> --report <pdf>`) legt LLSM's uitlezing naast de invoertabellen van het SCIA Engineering report (PDF): combinaties met hun factoren, resultaatklassen, belastinggevallen en -groepen, staven, opleggingen, scharnieren, lijnsteunpunten, lijnscharnieren en lasten. Per tabel zegt het hoeveel regels elke kant heeft, hoeveel er gelijk zijn, elk verschil, en wat een kant niet zegt (niet afgedrukt, of niet door LLSM gelezen). Het schrijft niets en SCIA is niet nodig. Het slaagt alleen als elke gevraagde tabel gevonden en vergeleken is en niets verschilt. Nodig: PyMuPDF (`pip install -e .[verify]`). Gemeten op brug N01 met het rapport van de constructeur: 12 van de 13 tabellen gelijk in elke vergeleken waarde, waaronder alle 1652 factoren in de 34 combinaties, 338 lijnsteunpunten en 150 vrije vlaklasten. docs/verify/model-contents.md
 
+### Fixed
+- **"Welke combinaties zitten erin?" op een groot model noemt nu elke combinatie.** Pasten niet alle factoren in één antwoord, dan gaf de chat er 20 namen bij in plaats van alle weggelaten combinaties; op brug N01 zei de chat daarom dat er een combinatie ontbrak. Nu staan alle namen erin (tot 200, en het antwoord zegt het als het er meer zijn), met per soort hoeveel het er zijn.
+
 ### Known issues
 - **Een lijnscharnier waarvan de positie vanaf het einde van de rand is ingevoerd, geeft LLSM aan de verkeerde kant van de rand.** Gevonden met de nieuwe controle: lijnscharnier L5 van brug N01 ligt volgens SCIA op 0,52 tot 1 van de rand (ingevoerd als 0 tot 0,48 vanaf het einde); LLSM noemt 0 tot 0,48 vanaf het begin. Nog niet opgelost; tot dan klopt de positie van een lijnscharnier alleen als die vanaf het begin is ingevoerd.
 

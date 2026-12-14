@@ -21,6 +21,7 @@ from ..scia.esa_file import EsaFormatError
 PARTS = ("overview", "combinations", "result_classes", "supports", "loads", "cases")
 MAX_CELLS = 600  # combination x case factors in one answer
 MAX_ROWS = 80  # supports, hinges, loads in one answer
+MAX_LEFT_OUT_NAMES = 200  # names of combinations whose factors did not fit
 _ULS = ("ultimate", "uls", "ugt", "uiterste")
 _SLS = ("serviceability", "sls", "bgt", "bruikbaarheid")
 
@@ -279,9 +280,20 @@ def combinations(path: Path, contents: ec.ModelContents, name: str | None = None
     out["rows"] = rows
     if cases is not None:
         out["cases"] = chosen
+    by_kind: dict[str, int] = {}
+    for c in matches:
+        by_kind[c.kind_name or "not read"] = by_kind.get(c.kind_name or "not read", 0) + 1
+    out["count_by_kind"] = by_kind
     if left_out:
-        out["left_out"] = {"count": len(left_out), "names": left_out[:20],
+        # Every name (a list cut short reads as a missing combination), with the kinds counted.
+        kinds: dict[str, int] = {}
+        for c in matches:
+            if c.name in left_out:
+                kinds[c.kind_name or "not read"] = kinds.get(c.kind_name or "not read", 0) + 1
+        out["left_out"] = {"count": len(left_out), "names": left_out[:MAX_LEFT_OUT_NAMES], "kinds": kinds,
                            "why": f"more than {MAX_CELLS} factors in one answer: ask with name, kind or cases"}
+        if len(left_out) > MAX_LEFT_OUT_NAMES:
+            out["left_out"]["names_shown"] = f"the first {MAX_LEFT_OUT_NAMES} of {len(left_out)}"
     if not include_generated:  # the same name and kind filters, so the count is of what was really left out
         generated = sum(1 for c in selected if c.parent is not None)
         if generated:
