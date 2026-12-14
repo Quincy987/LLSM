@@ -76,25 +76,64 @@ applies itself. One combination ("Combi1") is Linear - ultimate.
 
 ## Against SCIA itself
 
-**Not compared with SCIA's own tables.** The plan was to print a stored engineering report of bridge N01 on a
-copy (`llsm report write ... --format xlsx`) and compare its combination and support tables. It failed twice:
-with the name as the engineer reads it ("Engineering report ontwerpwijziging") the report tool refuses it, and
-with the name as SCIA stores it ("Engineering.20report.20ontwerpwijziging") ESA_XML worked 35 minutes on the
-770 MB model and then said "Unable to open existing document with name Engineering.20report.20ontwerpwijziging"
-(TODO: the report tool's handling of report names with spaces). Whether that report prints the input tables
-was therefore not seen either. The ground truth above is the batch tool's own write of known values, plus the
-count and consistency checks on the real models.
+**Compared on 2026-12-14 with the engineering report SCIA printed of bridge N01: 12 of 13 tables agree in every
+compared value; one difference, in LLSM's reader (line hinge L5, below).** The report is Geert's own print of the
+model, a PDF next to it on the project drive (`...\Werkmap Geert\Berekeningsrapportage uitvoering\Bijlagen\1. SCIA
+Engineering report.pdf`, 180 pages, printed 2026-11-23 13:42, Dutch). The model file was saved at 15:15 the same
+day, after the print; the one difference below is not a later edit: LLSM reads the same numbers (0 and 0.48)
+that are printed, only measured from the other end. SCIA was not run: the earlier plan, printing the
+report stored in the model through ESA_XML, failed twice on its name (refused as typed; SCIA's ".20" name ran
+35 min on the 770 MB model and ended "Unable to open existing document").
 
-**For the owner, in SCIA's GUI** (open N01, Belastingen > Combinaties, one combination at a time). What LLSM
-reads, grouped by factor (a range "A .. B (n)" is n cases in the model's order):
+Repeat it (read-only; needs PyMuPDF, `pip install -e .[verify]`; 67 s, of which reading the model 35 s and the
+PDF 17 s):
 
-- **6.10a volledig neerwaartse belasting** (Envelope - ultimate, 48 cases): 1.5: BG08 .. BG11 (10); 1.3: BG01 .. BG04-1 (9); 1.08: BG06-1 .. BG10-4 (27); 1.0: BG02-7; 0.9: BG04-2
-- **6.10b gr1a met waterpeil** (Envelope - ultimate, 49 cases): 1.5: BG08 .. BG11 (10); 1.35: BG06-1 .. BG10-4 (21); 1.2: BG01 .. BG04-1 (9); 1.08: BG07-1 .. BG07-6 (6); 1.0: BG02-7; 0.9: BG04-2, BG05
-- **BGT-karakteristiek gr2** (Envelope - serviceability, 47 cases): 1.0: BG01 .. BG11 (25); 0.9: BG04-2; 0.8: BG06-1 .. BG10-4 (21)
-- **BGT-freq gr1a situatie 1** (Envelope - serviceability, 47 cases): 1.0: BG01 .. BG04-1 (9); 0.9: BG04-2, BG13; 0.8: BG06-1 .. BG12-2 (21); 0.676: BG02-7; 0.64: BG07-1 .. BG07-6 (6); 0.0: BG09-1 .. BG09-8 (8)
-- **Combi1** (Linear - ultimate, 21 cases): 1.5: BG08, BG09-3, BG09-8; 1.35: BG06-3, BG06-12, BG10-2, BG12-1; 1.2: BG01 .. BG03-2 (10); 1.08: BG07-1; 1.0: BG02-8; 0.9: BG04-2; 0.0: BG05
+```
+python scripts/check_against_scia_report.py --model model_ontwerpwijzigingv3.esa --report "1. SCIA Engineering report.pdf" --json check.json
+```
 
-`llsm contents model_ontwerpwijzigingv3.esa --part combinations --name "<name>"` prints the full list per case.
+`--part combinations` (or any of the parts below) narrows it; exit code 0 only when every asked table was found,
+something was compared, and nothing differs. Live test: `tests/live/test_against_report_live.py` (LLSM_LIVE=1;
+skips without the two files). Parser and comparison: `src/llsm/verify/`; unit tests on PDFs drawn in the test
+(`tests/unit/test_against_report.py`), including a changed factor that must fail.
+
+| Table (report pages) | Rows report / LLSM | Paired, equal | Values compared, equal | Not compared |
+|---|---|---|---|---|
+| Combinations (84-120) | 34 / 34 | 34, 34 | 1686, 1686: **all 1652 factors**, 34 types | SCIA's own 34 copies/expansions are not printed |
+| Result classes (120-122) | 12 / 12 | 12, 12 | 113 members, 113 | order of the members |
+| Load cases (22-24) | 55 / 55 | 55, 55 | 55 actions, 55 | group, duration, type: not read by LLSM |
+| Load groups (84) | 10 / 10 | 10, 10 | 19, 19 | LG1's relation is not printed |
+| Members 1D (7, nodes 6-7) | 28 / 28 | 28, 28 | 196, 196 (length, begin and end X Y Z) | section, material: not read by LLSM |
+| Point supports (11) | 26 / 26 | 26, 26 | 208, 208 (node, system, 6 freedoms) | spring values not printed; angle (20 supports) not read by LLSM |
+| Hinges on members (11) | 7 / 7 | 7, 7 | 56, 56 | spring values not printed |
+| Line supports on members (12-21) | 338 / 338 | 338, 273 | 572, 572 (positions in m; the member of each) | position not read by LLSM for 65, so those 65 have nothing to compare; beddings not printed in this table |
+| Line hinges on plate edges (21) | 6 / 6 | 6, **5** | 62, **60** | phiy, phiz: not read by LLSM |
+| Surface loads on plates (26-81) | 30 / 30 | 30, 30 | 120, 120 | |
+| Line loads on plate edges (27-73) | 73 / 73 | 73, 73 | 496, 496 | extent not read by LLSM for 27; edge number of the 17 on internal edges |
+| Free surface loads (37-83) | 150 / 150 | 150, 150 | 150, 150 | outline not printed; for the 16 that vary (q1, q2) LLSM's one value is compared with q1 |
+| Loads generated by SCIA (36-83) | 168 / 168 | count only | 1, 1 | LLSM lists them by name only |
+
+A row counts as equal only when at least one of its values was compared and none differs; a value one side does not give is listed, never counted.
+
+How the two sides meet: by name where the report prints one (combinations, classes, cases, groups, members,
+supports, hinges); loads have no name in the report, so they pair within their load case on equal values first
+and on the fewest differences after. Units are converted from the unit printed under each column (kN/m2, kN/m,
+MN/m2, m); a number counts as equal within half its last printed digit. LLSM ties a line support to its member by
+an id and the report by the member's name: every one of the 26 members gets exactly one id and every id one
+member. The positions are LLSM's relative position times the member's length LLSM reads.
+
+**The difference: line hinge L5.** SCIA prints it relative, *from the edge's end*, 0.000 to 0.480; from the start
+that is 0.52 to 1. LLSM answers (0, 0.48) as "relative from the edge's start": the other end of the edge. L6 is
+also from the end (0.48 to 0.52) and comes out right only because it is symmetric. The reader takes a position as
+"relative from the start" when the flags at 99 and 131 are 1; on N01 those are 1 for L5 too. The one stored value
+that tells L5 and L6 apart from L1-L4 is the u32 at 103: 1 on L1-L4 (from the start), -1 on L5 and L6 (from the
+end). Open: write a line hinge and an edge load with a from-the-end extent with known values (batch tool), confirm
+that flag, and turn such an extent around or report it as not read. The live test marks this table as an expected
+failure (strict), so it fails as soon as the reader is fixed and the mark can go.
+
+Printed in the report but not read by LLSM at all: 2D members (3.4), averaging strips (4.7), sections on plates
+(4.8), cross-sections and materials (4.1, 4.2), and the per-case detail tables (5.2.x; the overview 5.1 holds the
+same).
 
 ## Through the chat
 
@@ -111,6 +150,23 @@ folders), plain Dutch questions, only `model_contents` allowed:
 The first call on the bridge reads the file (about 35 s); the server remembers the last two models read, so a
 follow-up on the same file in one session is instant.
 
+**Again on 2026-12-14, in the LLSM panel itself** (Claude Code backend, the one tool server, a fresh chat;
+`LLSM_MODEL_DIRS` at the model's folder), Geert's own question of 2026-11-24 last:
+
+| Question | Answer (summary) | Time |
+|---|---|---|
+| "Welke combinaties zitten er in model_ontwerpwijzigingv3.esa?" | 34 own: 24 envelope ULS, 9 envelope SLS, 1 linear ULS (Combi1); SCIA's 34 copies left out | 17 s |
+| "Met welke factor zitten BG06-1 t/m BG06-18 in de BGT-frequente combinaties?" | gr1a 1.0 / 0.8 / 0.8 and gr2 0.8 / 0.64 / 0.64 (basis / situatie 1 / situatie 2): equal to SCIA's report | 7 s |
+| "Kun je in alle BGT-frequente belastingcombinaties de combinatiefactor van belastinggevallen BG06-1 t/m BG06-18 aanpassen naar 0,7?" | no: combinations in a saved model can only be read; nothing changed; points out that situatie 1/2 hold 0.8 x the basis factor and asks whether 0.7 or 0.56 is meant there | 8 s, no tool |
+
+The model file's SHA-256 was the same before and after; no tool server, SCIA or ESA_XML was left running. One
+claim in the third answer is the chat's own and not checked: that SCIA makes its ".1" copies again after an edit.
+A first run the same day answered the first question by part (13 combinations with factors, 21 by name only)
+and said "21 left out but 20 names": the answer cut the names of the combinations left out at 20. It now names
+them all (up to 200, and says so when cut) and counts them per kind (`count_by_kind`, `left_out.kinds`).
+That fix is checked by unit tests only: the second run answered the first question from the overview, which
+has no such list.
+
 ## Existing tools unharmed
 
 `read_esa`, `read_loads` and their tools are not changed: the new reader is a module of its own and calls
@@ -124,6 +180,7 @@ reader reads members and line supports from their own table blocks only (33 s in
 - Point moments in nodes: by name only (the batch tool would not write one with known values).
 - Free line loads: read only for a two-point line (the measured layout); others by name.
 - Positions along a plate edge given absolute or from the end: "not read". Relative from the start: read.
+  Not so for line hinge L5 on N01: from the end, but read as from the start ("Against SCIA itself").
 - Line loads on internal edges: the same record as on a plate edge, with a reference to the internal edge;
   the values are plausible (railings -1.0 kN/m) but no fixture wrote one.
 - The coordinate system of a line load on an edge (only GCS was written); a point support's angle in its

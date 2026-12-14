@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "llsm"
-version = "0.3.25"
+version = "0.3.26"
 description = "LLM-driven automation for SCIA Engineer"
 requires-python = ">=3.11"
 dependencies = [
@@ -20,6 +20,7 @@ dev = ["watchdog>=4.0", "pytest>=7.4", "pytest-mock>=3.12"]
 openai = ["openai>=1.50"]
 gemini = ["google-genai>=0.3"]
 wizard = ["keyring>=25"]
+verify = ["pymupdf>=1.24"]  # scripts/check_against_scia_report.py reads SCIA's printed report
 all = ["openai>=1.50", "google-genai>=0.3", "keyring>=25"]
 
 [project.scripts]

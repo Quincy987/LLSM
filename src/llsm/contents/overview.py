@@ -12,7 +12,7 @@ from __future__ import annotations
 import fnmatch
 import re
 import threading
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from pathlib import Path
 
 from ..scia import esa_contents as ec
@@ -21,6 +21,7 @@ from ..scia.esa_file import EsaFormatError
 PARTS = ("overview", "combinations", "result_classes", "supports", "loads", "cases")
 MAX_CELLS = 600  # combination x case factors in one answer
 MAX_ROWS = 80  # supports, hinges, loads in one answer
+MAX_LEFT_OUT_NAMES = 200  # names of combinations whose factors did not fit
 _ULS = ("ultimate", "uls", "ugt", "uiterste")
 _SLS = ("serviceability", "sls", "bgt", "bruikbaarheid")
 
@@ -231,6 +232,10 @@ def overview(path: Path, contents: ec.ModelContents) -> dict:
     return out
 
 
+def _count_kinds(combinations: list[ec.Combination]) -> dict[str, int]:
+    return dict(Counter(c.kind_name or "not read" for c in combinations))
+
+
 def combinations(path: Path, contents: ec.ModelContents, name: str | None = None, kind: str | None = None,
                  cases: str | list[str] | None = None, include_generated: bool = False) -> dict:
     """Factor per load case for the matching combinations. With ``cases``: those cases only, and a case a
@@ -265,7 +270,7 @@ def combinations(path: Path, contents: ec.ModelContents, name: str | None = None
         factors = {e.case: _round(e.factor, 6) for e in c.entries if cases is None or e.case in chosen}
         size = max(1, len(factors))
         if cells + size > MAX_CELLS:
-            left_out.append(c.name)
+            left_out.append(c)
             continue
         cells += size
         row = {"combination": c.name, "kind": c.kind_name, "factors": factors}
@@ -279,9 +284,14 @@ def combinations(path: Path, contents: ec.ModelContents, name: str | None = None
     out["rows"] = rows
     if cases is not None:
         out["cases"] = chosen
+    out["count_by_kind"] = _count_kinds(matches)
     if left_out:
-        out["left_out"] = {"count": len(left_out), "names": left_out[:20],
+        # Every name (a list cut short reads as a missing combination), with the kinds counted.
+        out["left_out"] = {"count": len(left_out), "names": [c.name for c in left_out[:MAX_LEFT_OUT_NAMES]],
+                           "kinds": _count_kinds(left_out),
                            "why": f"more than {MAX_CELLS} factors in one answer: ask with name, kind or cases"}
+        if len(left_out) > MAX_LEFT_OUT_NAMES:
+            out["left_out"]["names_shown"] = f"the first {MAX_LEFT_OUT_NAMES} of {len(left_out)}"
     if not include_generated:  # the same name and kind filters, so the count is of what was really left out
         generated = sum(1 for c in selected if c.parent is not None)
         if generated:

@@ -373,6 +373,21 @@ def test_a_large_table_is_cut_with_a_reason(tmp_path, monkeypatch):
     answer = overview.model_contents(model(tmp_path), "combinations")
     assert [r["combination"] for r in answer["rows"]] == ["UGT1"]
     assert answer["left_out"]["names"] == ["BGT1"]
+    assert answer["left_out"]["kinds"] == {"Envelope - serviceability": 1}
+    assert answer["count_by_kind"] == {"Envelope - ultimate": 1, "Envelope - serviceability": 1}
+
+
+def test_every_left_out_combination_is_named(tmp_path, monkeypatch):
+    """Bridge N01 left 21 out and named 20: the chat then said a combination was missing."""
+    overview.forget()
+    monkeypatch.setattr(overview, "MAX_CELLS", 5)
+    monkeypatch.setattr(overview, "MAX_LEFT_OUT_NAMES", 1)
+    answer = overview.model_contents(model(tmp_path), "combinations")
+    assert answer["left_out"]["count"] == 1 and answer["left_out"]["names"] == ["BGT1"]
+    assert "names_shown" not in answer["left_out"]
+    monkeypatch.setattr(overview, "MAX_CELLS", 0)
+    answer = overview.model_contents(model(tmp_path), "combinations")
+    assert answer["left_out"]["count"] == 2 and answer["left_out"]["names_shown"] == "the first 1 of 2"
 
 
 def test_supports_answer_has_units(tmp_path):
