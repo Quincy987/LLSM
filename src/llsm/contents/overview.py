@@ -12,7 +12,7 @@ from __future__ import annotations
 import fnmatch
 import re
 import threading
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from pathlib import Path
 
 from ..scia import esa_contents as ec
@@ -232,6 +232,10 @@ def overview(path: Path, contents: ec.ModelContents) -> dict:
     return out
 
 
+def _count_kinds(combinations: list[ec.Combination]) -> dict[str, int]:
+    return dict(Counter(c.kind_name or "not read" for c in combinations))
+
+
 def combinations(path: Path, contents: ec.ModelContents, name: str | None = None, kind: str | None = None,
                  cases: str | list[str] | None = None, include_generated: bool = False) -> dict:
     """Factor per load case for the matching combinations. With ``cases``: those cases only, and a case a
@@ -266,7 +270,7 @@ def combinations(path: Path, contents: ec.ModelContents, name: str | None = None
         factors = {e.case: _round(e.factor, 6) for e in c.entries if cases is None or e.case in chosen}
         size = max(1, len(factors))
         if cells + size > MAX_CELLS:
-            left_out.append(c.name)
+            left_out.append(c)
             continue
         cells += size
         row = {"combination": c.name, "kind": c.kind_name, "factors": factors}
@@ -280,17 +284,11 @@ def combinations(path: Path, contents: ec.ModelContents, name: str | None = None
     out["rows"] = rows
     if cases is not None:
         out["cases"] = chosen
-    by_kind: dict[str, int] = {}
-    for c in matches:
-        by_kind[c.kind_name or "not read"] = by_kind.get(c.kind_name or "not read", 0) + 1
-    out["count_by_kind"] = by_kind
+    out["count_by_kind"] = _count_kinds(matches)
     if left_out:
         # Every name (a list cut short reads as a missing combination), with the kinds counted.
-        kinds: dict[str, int] = {}
-        for c in matches:
-            if c.name in left_out:
-                kinds[c.kind_name or "not read"] = kinds.get(c.kind_name or "not read", 0) + 1
-        out["left_out"] = {"count": len(left_out), "names": left_out[:MAX_LEFT_OUT_NAMES], "kinds": kinds,
+        out["left_out"] = {"count": len(left_out), "names": [c.name for c in left_out[:MAX_LEFT_OUT_NAMES]],
+                           "kinds": _count_kinds(left_out),
                            "why": f"more than {MAX_CELLS} factors in one answer: ask with name, kind or cases"}
         if len(left_out) > MAX_LEFT_OUT_NAMES:
             out["left_out"]["names_shown"] = f"the first {MAX_LEFT_OUT_NAMES} of {len(left_out)}"

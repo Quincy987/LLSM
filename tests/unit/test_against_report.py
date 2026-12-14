@@ -197,3 +197,60 @@ def test_a_line_hinge_measured_from_the_end_is_turned_around(tmp_path):
     m.line_hinges = [ec.LineHinge("L5", "Dek", 6, free, (0.0, 0.48))]  # the stored numbers, origin ignored
     t = compare(m, read_report(tmp_path / "h.pdf"), ["line_hinges"]).tables[0]
     assert not t.passed and "x1: report 0.52" in t.different[0]
+
+
+def write_plate_loads(path, value: str = "-2,40", with_value_column: bool = True) -> None:
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    y = heading(page, 30, "5.1. Overzicht belastingsgevallen")
+    y = table(page, y, CASES_W, CASES_HEADER, [[["BG1"], ["Eigen"], ["Permanent"], ["LG1"]],
+                                               [[], [], ["Standaard"], []]])
+    y = heading(page, y + 10, "5.2.1.1. Vlaklast")
+    header = [["Rich"], ["Type"], ["Waarde", "[kN/m2]"], ["2D-element"], ["Belastingsgeval"], ["Systeem"]]
+    rows = [[["Z"], ["Kracht"], [value], ["Dek"], ["BG1 - Eigen"], ["GCS"]],
+            [["Z"], ["Kracht"], ["-1,00"], ["Dek"], ["BG1 - Eigen"], ["GCS"]]]
+    widths = (30, 40, 50, 50, 120, 40)
+    if not with_value_column:
+        header, rows, widths = header[:2] + header[3:], [r[:2] + r[3:] for r in rows], widths[:2] + widths[3:]
+    table(page, y, widths, header, rows)
+    doc.save(str(path))
+    doc.close()
+
+
+def with_plate_loads(*values: float) -> ec.ModelContents:
+    m = contents()
+    m.plate_loads = [ec.PlateLoad(f"V{i}", "BG1", "Dek", "Z", v, "GCS") for i, v in enumerate(values)]
+    return m
+
+
+def test_loads_without_a_name_pair_on_their_values(tmp_path):
+    write_plate_loads(tmp_path / "p.pdf")
+    t = compare(with_plate_loads(-1000.0, -2400.0), read_report(tmp_path / "p.pdf"), ["plate_loads"]).tables[0]
+    assert t.passed and (t.matched, t.equal, t.values_compared) == (2, 2, 8)
+    t = compare(with_plate_loads(-1000.0, -2500.0), read_report(tmp_path / "p.pdf"), ["plate_loads"]).tables[0]
+    assert not t.passed and (t.matched, t.equal) == (2, 1)
+    assert "value: report -2,40 kN/m2, LLSM -2.5 kN/m2" in t.different[0]
+    t = compare(with_plate_loads(-1000.0), read_report(tmp_path / "p.pdf"), ["plate_loads"]).tables[0]
+    assert not t.passed and len(t.only_report) == 1
+
+
+def test_a_missing_column_the_part_needs_is_not_compared(tmp_path):
+    write_plate_loads(tmp_path / "p.pdf", with_value_column=False)
+    t = compare(with_plate_loads(-1000.0, -2400.0), read_report(tmp_path / "p.pdf"), ["plate_loads"]).tables[0]
+    assert t.status == "not compared" and not t.passed and "no column 'Waarde'" in t.reason
+
+
+def test_a_printed_value_that_is_no_number_is_a_difference(tmp_path):
+    write_plate_loads(tmp_path / "p.pdf", value="-2,4O")  # a letter O: what a bad print gives
+    t = compare(with_plate_loads(-1000.0, -2400.0), read_report(tmp_path / "p.pdf"), ["plate_loads"]).tables[0]
+    assert not t.passed and any("'-2,4O' is not a number" in d for d in t.different)
+
+
+def test_a_value_llsm_does_not_have_is_said_and_never_counted_equal(tmp_path):
+    write_plate_loads(tmp_path / "p.pdf")
+    m = contents()
+    m.plate_loads = [ec.PlateLoad(f"V{i}", "BG1", None, None, None, None) for i in range(2)]
+    t = compare(m, read_report(tmp_path / "p.pdf"), ["plate_loads"]).tables[0]
+    assert t.status == "not compared" and (t.equal, t.values_compared) == (0, 0)
+    assert t.rows_without_values == 2
+    assert any("value: not read by LLSM for 2" in n for n in t.not_read_by_llsm)

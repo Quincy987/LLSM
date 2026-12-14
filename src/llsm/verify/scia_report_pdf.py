@@ -263,7 +263,9 @@ def _split_row(previous: list[str], row: list[str]) -> bool:
 def _close(section: Section) -> None:
     """Group the section's rows into records. One sub-row: a record starts where column 0 has text and takes
     the rows below it with an empty column 0 (a combination and its cases). Several sub-rows: every record has
-    exactly that many rows, counted from the section's first row."""
+    exactly that many rows, counted from the section's first row. Closing twice changes nothing."""
+    if not section._pending:
+        return
     rows: list[tuple[int, list[str]]] = []
     for chunk, (page, page_rows) in enumerate(section._pending):
         for i, row in enumerate(page_rows):
@@ -298,7 +300,10 @@ def read_report(path: Path) -> Report:
             import fitz as pymupdf  # older name of the same package
         except ImportError:
             raise ImportError(INSTALL_HINT) from None
-    doc = pymupdf.open(str(path))
+    try:
+        doc = pymupdf.open(str(path))
+    except Exception as exc:  # PyMuPDF's own error types differ per version
+        raise ValueError(f"{path}: does not open as a PDF ({exc})") from exc
     sections: list[Section] = []
     current: Section | None = None
     try:

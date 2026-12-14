@@ -21,6 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from llsm.scia.esa_file import EsaFormatError  # noqa: E402
 from llsm.verify.against_report import PARTS, check_against_report, render  # noqa: E402
 from llsm.verify.scia_report_pdf import INSTALL_HINT  # noqa: E402
 
@@ -41,10 +42,10 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     try:
         result = check_against_report(args.model, args.report, parts)
-    except ImportError:
-        print(INSTALL_HINT, file=sys.stderr)
+    except ImportError as exc:  # PyMuPDF missing: the message says how to install it
+        print(exc if INSTALL_HINT in str(exc) else f"{exc}; {INSTALL_HINT}", file=sys.stderr)
         return 2
-    except ValueError as exc:
+    except (ValueError, EsaFormatError) as exc:  # an unknown part, a PDF that does not open, not a saved model
         print(exc, file=sys.stderr)
         return 2
     print(render(result, args.limit))
