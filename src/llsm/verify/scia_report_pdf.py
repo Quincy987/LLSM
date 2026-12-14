@@ -304,6 +304,9 @@ def read_report(path: Path) -> Report:
         doc = pymupdf.open(str(path))
     except Exception as exc:  # PyMuPDF's own error types differ per version
         raise ValueError(f"{path}: does not open as a PDF ({exc})") from exc
+    if not doc.is_pdf:  # PyMuPDF also opens text and image files
+        doc.close()
+        raise ValueError(f"{path}: not a PDF")
     sections: list[Section] = []
     current: Section | None = None
     try:
