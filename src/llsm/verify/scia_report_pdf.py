@@ -151,7 +151,10 @@ def kind_of(title: str) -> str | None:
 
 
 def _labels(header: list[list[str]]) -> tuple[list[Label], int]:
-    """Per column its labels and units; the number of sub-rows is the most labels any column prints."""
+    """Per column its labels and units; the number of sub-rows is the most labels any column prints. A label too
+    long for its cell wraps and counts as two ("'Master'" over "belastingsgeval"); in the tables measured the
+    column next to it prints two labels anyway. Where it would not, the rows do not split into records of that
+    size and the table is reported as not read in full."""
     labels: list[Label] = []
     depth = 1
     for col, lines in enumerate(header):

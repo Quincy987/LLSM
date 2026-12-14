@@ -264,6 +264,23 @@ def _named(report: Report, kind: str, r: TableResult, columns) -> tuple[list[str
     return names, data
 
 
+def _index(r: TableResult, items: list, name=lambda item: item.name) -> dict:
+    """LLSM's rows by name. ``llsm_rows`` is the length of LLSM's own list, so a name LLSM reads twice is not
+    hidden by the dictionary: it is a difference (SCIA does not allow it)."""
+    out: dict = {}
+    twice = set()
+    for item in items:
+        n = name(item)
+        if n in out:
+            twice.add(n)
+        else:
+            out[n] = item
+    if twice:
+        r.different.append(f"names LLSM reads twice: {', '.join(sorted(twice))}")
+    r.llsm_rows = len(items)
+    return out
+
+
 def _paired(r: TableResult, names: list[str], llsm: dict):
     """Pairs by name, in report order; names on one side only go to only_report / only_llsm. Each pair is
     closed (counted) when the loop moves on."""
@@ -297,11 +314,11 @@ def _pair_unnamed(r: TableResult, rows: list[tuple[str, object]], llsm: list[tup
 
     left = []
     for case, item in rows:
-        exact = next((c for c in pool[case] if (p := probe(item, c)).count and not p.diffs), None)
-        if exact is None:
+        at = next((i for i, c in enumerate(pool[case]) if (p := probe(item, c)).count and not p.diffs), None)
+        if at is None:
             left.append((case, item))
             continue
-        pool[case].remove(exact)
+        exact = pool[case].pop(at)
         p = _Pair(r, describe_report(case, item))
         compare(p, item, exact)
         p.close()
@@ -309,8 +326,8 @@ def _pair_unnamed(r: TableResult, rows: list[tuple[str, object]], llsm: list[tup
         if not pool[case]:
             r.only_report.append(describe_report(case, item))
             continue
-        best = min(pool[case], key=lambda c: len(probe(item, c).diffs))
-        pool[case].remove(best)
+        at = min(range(len(pool[case])), key=lambda i: len(probe(item, pool[case][i]).diffs))
+        best = pool[case].pop(at)
         p = _Pair(r, describe_report(case, item))
         compare(p, item, best)
         p.close()
@@ -349,9 +366,10 @@ def _combinations(report: Report, contents: ec.ModelContents, r: TableResult) ->
                                             for row in rec.rows if row[case.column].strip()])
 
     names, printed = _named(report, "combinations", r, columns)
-    own = {c.name: c for c in contents.combinations if c.parent is None}
-    made = len(contents.combinations) - len(own)
-    r.report_rows, r.llsm_rows = len(names), len(own)
+    own_list = [c for c in contents.combinations if c.parent is None]
+    own = _index(r, own_list)
+    made = len(contents.combinations) - len(own_list)
+    r.report_rows = len(names)
     if made:
         r.not_compared.append(f"{made} combinations SCIA makes itself (copies '.1', expansions) are not printed")
     factors = [0, 0]  # compared, equal: every factor either side holds for a combination both have
@@ -401,8 +419,8 @@ def _result_classes(report: Report, contents: ec.ModelContents, r: TableResult) 
         return read
 
     names, printed = _named(report, "result_classes", r, columns)
-    llsm = {c.name: c for c in contents.result_classes}
-    r.report_rows, r.llsm_rows = len(names), len(llsm)
+    llsm = _index(r, contents.result_classes)
+    r.report_rows = len(names)
     for n, c, p in _paired(r, names, llsm):
         if c.members is None:
             r.not_read_by_llsm.append(f"{n}: members (LLSM has the name only)")
@@ -422,10 +440,10 @@ def _cases(report: Report, contents: ec.ModelContents, r: TableResult) -> None:
         return lambda rec: rec.get(act)
 
     names, action = _named(report, "cases", r, columns)
-    llsm = {n: contents.case_actions.get(n) for n in contents.cases.values()}
-    r.report_rows, r.llsm_rows = len(names), len(llsm)
-    for n, act, p in _paired(r, names, llsm):
-        p.text("action", action[n], act, ACTIONS)
+    llsm = _index(r, list(contents.cases.values()), name=lambda n: n)
+    r.report_rows = len(names)
+    for n, _, p in _paired(r, names, llsm):
+        p.text("action", action[n], contents.case_actions.get(n), ACTIONS)
     r.not_read_by_llsm.append("load group, duration, load type and direction of each case")
 
 
@@ -435,8 +453,8 @@ def _groups(report: Report, contents: ec.ModelContents, r: TableResult) -> None:
         return lambda rec: (rec.get(load), rec.get(rel))
 
     names, rows = _named(report, "groups", r, columns)
-    llsm = {g[0]: g for g in contents.groups}
-    r.report_rows, r.llsm_rows = len(names), len(llsm)
+    llsm = _index(r, contents.groups, name=lambda g: g[0])
+    r.report_rows = len(names)
     unprinted = []
     for n, g, p in _paired(r, names, llsm):
         load, rel = rows[n]
@@ -451,7 +469,9 @@ def _groups(report: Report, contents: ec.ModelContents, r: TableResult) -> None:
 def _members(report: Report, contents: ec.ModelContents, r: TableResult) -> None:
     nodes: dict[str, tuple[list[str], float | None]] = {}
     for s in _sections(report, "nodes"):
-        name = s.label(*_NAME)
+        name = _col(s, r, "node name", *_NAME)
+        if name is None:
+            continue
         xs = [_col(s, r, f"node {a}", f"Coördinaat {a}", f"Coordinate {a}", a) for a in "XYZ"]
         factor = _si(r, xs[0])
         for rec in s.records:
@@ -466,16 +486,21 @@ def _members(report: Report, contents: ec.ModelContents, r: TableResult) -> None
         return lambda rec: (rec.get(length), factor, rec.get(begin).strip(), rec.get(end).strip())
 
     names, rows = _named(report, "members", r, columns)
-    llsm = {m.name: m for m in contents.members}
-    r.report_rows, r.llsm_rows = len(names), len(llsm)
+    llsm = _index(r, contents.members)
+    r.report_rows = len(names)
+    not_in_nodes = 0
     for n, m, p in _paired(r, names, llsm):
         length, factor, begin, end = rows[n]
         p.number("length", length, m.length, factor, "m")
         for which, node, point in (("begin", begin, m.begin), ("end", end, m.end)):
+            if nodes and node not in nodes:
+                not_in_nodes += 1
             if node in nodes:
                 xyz, f = nodes[node]
                 for axis, text, value in zip("XYZ", xyz, point):
                     p.number(f"{which} {node} {axis}", text, value, f, "m", field_name=f"{which} point")
+    if not_in_nodes:
+        r.not_compared.append(f"begin or end point: the node is not in the report's node table ({not_in_nodes})")
     r.units = "m; begin and end points through the report's node table"
     r.not_read_by_llsm.append("cross-section, material and type of each member")
 
@@ -494,8 +519,8 @@ def _point_supports(report: Report, contents: ec.ModelContents, r: TableResult) 
         return read
 
     names, printed = _named(report, "point_supports", r, columns)
-    llsm = {ps.name: ps for ps in contents.point_supports}
-    r.report_rows, r.llsm_rows = len(names), len(llsm)
+    llsm = _index(r, contents.point_supports)
+    r.report_rows = len(names)
     for n, ps, p in _paired(r, names, llsm):
         node, system, kinds = printed[n]
         p.text("node", node, ps.node)
@@ -513,8 +538,8 @@ def _hinges(report: Report, contents: ec.ModelContents, r: TableResult) -> None:
         return lambda rec: (rec.get(member), rec.get(pos), [rec.get(c) for c in cols])
 
     names, printed = _named(report, "hinges", r, columns)
-    llsm = {h.name: h for h in contents.hinges}
-    r.report_rows, r.llsm_rows = len(names), len(llsm)
+    llsm = _index(r, contents.hinges)
+    r.report_rows = len(names)
     for n, h, p in _paired(r, names, llsm):
         member, pos, kinds = printed[n]
         p.text("member", member, h.member)
@@ -533,9 +558,9 @@ def _line_supports(report: Report, contents: ec.ModelContents, r: TableResult) -
                             rec.get(origin))
 
     names, printed = _named(report, "line_supports", r, columns)
-    llsm = {ls.name: ls for ls in contents.line_supports}
+    llsm = _index(r, contents.line_supports)
     lengths = {m.name: m.length for m in contents.members}
-    r.report_rows, r.llsm_rows = len(names), len(llsm)
+    r.report_rows = len(names)
     ids_of_member: dict[str, set[int]] = defaultdict(set)
     members_of_id: dict[int, set[str]] = defaultdict(set)
     unread = no_length = 0
@@ -591,8 +616,8 @@ def _line_hinges(report: Report, contents: ec.ModelContents, r: TableResult) -> 
                             _relative(rec.get(x1), rec.get(x2), rec.get(coord), rec.get(origin)))
 
     names, printed = _named(report, "line_hinges", r, columns)
-    llsm = {h.name: h for h in contents.line_hinges}
-    r.report_rows, r.llsm_rows = len(names), len(llsm)
+    llsm = _index(r, contents.line_hinges)
+    r.report_rows = len(names)
     internal = not_relative = 0
     for n, h, p in _paired(r, names, llsm):
         plate, edge, kinds, stiff, rel = printed[n]

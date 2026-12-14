@@ -7,7 +7,8 @@ The report is the PDF SCIA prints of the model (its input chapters: members, sup
 groups, combinations, result classes and loads). Nothing is written and SCIA is not needed. Per table it says how
 many rows each side has, how many pair up and are equal, every difference, what only one side has, and what one
 side does not say at all. Exit code 0 when every asked table was compared and agrees; 1 when a table differs or
-could not be compared (not found in the report, or nothing compared); 2 on a usage problem.
+could not be compared (not found in the report, a column missing, or nothing compared); 2 on a usage problem
+(an unknown part, a model that is not a saved SCIA model, a report that is not a PDF, PyMuPDF missing).
 
 Needs PyMuPDF (pip install pymupdf, or pip install -e .[verify]). docs/verify/model-contents.md, "Against SCIA
 itself".

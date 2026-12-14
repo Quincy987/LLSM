@@ -254,3 +254,12 @@ def test_a_value_llsm_does_not_have_is_said_and_never_counted_equal(tmp_path):
     assert t.status == "not compared" and (t.equal, t.values_compared) == (0, 0)
     assert t.rows_without_values == 2
     assert any("value: not read by LLSM for 2" in n for n in t.not_read_by_llsm)
+
+
+def test_a_name_llsm_reads_twice_is_a_difference(tmp_path):
+    pdf = tmp_path / "r.pdf"
+    write_report(pdf)
+    m = contents()
+    m.result_classes = m.result_classes * 2
+    t = compare(m, read_report(pdf), ["result_classes"]).tables[0]
+    assert t.llsm_rows == 2 and not t.passed and t.different == ["names LLSM reads twice: Alle"]
