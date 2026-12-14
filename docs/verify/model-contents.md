@@ -80,7 +80,8 @@ applies itself. One combination ("Combi1") is Linear - ultimate.
 compared value; one difference, in LLSM's reader (line hinge L5, below).** The report is Geert's own print of the
 model, a PDF next to it on the project drive (`...\Werkmap Geert\Berekeningsrapportage uitvoering\Bijlagen\1. SCIA
 Engineering report.pdf`, 180 pages, printed 2026-11-23 13:42, Dutch). The model file was saved at 15:15 the same
-day, after the print; nothing below differs because of that. SCIA was not run: the earlier plan, printing the
+day, after the print; the one difference below is not a later edit: LLSM reads the same numbers (0 and 0.48)
+that are printed, only measured from the other end. SCIA was not run: the earlier plan, printing the
 report stored in the model through ESA_XML, failed twice on its name (refused as typed; SCIA's ".20" name ran
 35 min on the 770 MB model and ended "Unable to open existing document").
 
@@ -163,6 +164,8 @@ claim in the third answer is the chat's own and not checked: that SCIA makes its
 A first run the same day answered the first question by part (13 combinations with factors, 21 by name only)
 and said "21 left out but 20 names": the answer cut the names of the combinations left out at 20. It now names
 them all (up to 200, and says so when cut) and counts them per kind (`count_by_kind`, `left_out.kinds`).
+That fix is checked by unit tests only: the second run answered the first question from the overview, which
+has no such list.
 
 ## Existing tools unharmed
 

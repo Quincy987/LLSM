@@ -20,7 +20,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from ..scia import esa_contents as ec
-from .scia_report_pdf import Label, Number, Report, Section, parse_number
+from .scia_report_pdf import KINDS, Label, Number, Report, Section, parse_number
 
 PARTS: dict[str, str] = {
     "combinations": "combinations (factor per load case)",
@@ -638,7 +638,7 @@ def _line_hinges(report: Report, contents: ec.ModelContents, r: TableResult) -> 
             p.number("x1", rel[0], h.extent[0], 1.0, "(relative)")
             p.number("x2", rel[1], h.extent[1], 1.0, "(relative)")
     if internal:
-        r.not_compared.append(f"edge number of the {internal} on an internal edge (LLSM names the edge itself)")
+        r.not_compared.append(f"edge number of the {internal} line hinges on an internal edge (LLSM names the edge itself)")
     if not_relative:
         r.not_compared.append(f"extent: not printed as relative for {not_relative}")
     r.units = "stiffness MN/m2 (per m of edge); extent relative from the edge's start"
@@ -783,6 +783,7 @@ _PARTS = {
     "free_surface_loads": _free_surface_loads, "generated_loads": _generated,
 }
 assert set(_PARTS) == set(PARTS)
+assert set(PARTS) <= set(KINDS), "each part reads the report's sections of the kind with its name"
 
 
 def _pdf_date(text: str | None) -> str | None:
