@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## v0.3.26 — LLSM's reading checked against SCIA's own report (2026-12-14)
+
 ### Added
 - **Controle van wat LLSM uit een model leest tegen het rapport dat SCIA er zelf van afdrukte.** Een nieuw script (`scripts/check_against_scia_report.py --model <esa> --report <pdf>`) legt LLSM's uitlezing naast de invoertabellen van het SCIA Engineering report (PDF): combinaties met hun factoren, resultaatklassen, belastinggevallen en -groepen, staven, opleggingen, scharnieren, lijnsteunpunten, lijnscharnieren en lasten. Per tabel zegt het hoeveel regels elke kant heeft, hoeveel er gelijk zijn, elk verschil, en wat een kant niet zegt (niet afgedrukt, of niet door LLSM gelezen). Het schrijft niets en SCIA is niet nodig. Het slaagt alleen als elke gevraagde tabel gevonden en vergeleken is en niets verschilt (exitcode 0); een verschil of een tabel die niet vergeleken kon worden geeft 1, een verkeerde invoer (onbekende tabelnaam, geen SCIA-model, geen PDF) geeft 2. Nodig: PyMuPDF (`pip install -e .[verify]`). Gemeten op brug N01 met het rapport van de constructeur: 12 van de 13 tabellen gelijk in elke vergeleken waarde, waaronder alle 1652 factoren in de 34 combinaties, de 150 vrije vlaklasten en de posities van 273 van de 338 lijnsteunpunten (van de andere 65 leest LLSM de positie niet). docs/verify/model-contents.md
 
