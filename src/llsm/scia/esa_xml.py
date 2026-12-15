@@ -24,6 +24,7 @@ from . import loader
 DEF_FILE = Path(__file__).resolve().parent / "resources" / "line_supports.xml.def"
 LOADS_DEF_FILE = Path(__file__).resolve().parent / "resources" / "loads.xml.def"
 RESULT_CLASSES_DEF_FILE = Path(__file__).resolve().parent / "resources" / "result_classes.xml.def"
+MOVE_DEF_FILE = Path(__file__).resolve().parent / "resources" / "move.xml.def"  # nodes, free surface loads
 
 EXIT_MEANING = {
     0: "Succeeded",
@@ -123,7 +124,7 @@ def assert_no_scia(allow_pids: frozenset[int] = frozenset()) -> None:
     if found and all(pid in _own_pids() for pid, _ in found):
         raise SciaRunning("LLSM itself is running SCIA (ESA_XML) for another task right now, such as a report print or a "
                           "change of combination factors; try again when that is done (report_status or "
-                          "combination_factors_status shows it).")
+                          "combination_factors_status or model_move_status shows it).")
     if found:
         raise SciaRunning(f"SCIA is running ({', '.join(name for _, name in found)}). Close it and try again.")
 

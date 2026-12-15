@@ -12,6 +12,7 @@ from pydantic import Field
 
 from .. import bedding as bedding_tools
 from .. import combinations as combination_tools
+from .. import move as move_tools
 from .. import moving_load as moving_load_tools
 from .. import report as report_tools
 from ..scia import model_lookup
@@ -53,6 +54,17 @@ _cases = Annotated[str, Field(description="Load cases: names, globs or a range '
 _factor = Annotated[float, Field(description="The new factor of each of these cases, e.g. 0.7.")]
 _name = Annotated[str | None, Field(description="Part of the combinations' names, or a glob such as 'BGT-freq*'.")]
 _kind = Annotated[str | None, Field(description="ULS/UGT, SLS/BGT, linear, envelope, or a SCIA type name.")]
+_dx = Annotated[float, Field(description="Shift in global X, in m.")]
+_dy = Annotated[float, Field(description="Shift in global Y, in m.")]
+_dz = Annotated[float, Field(description="Shift in global Z (up), in m.")]
+
+MOVE_DOC = (
+    "Move a whole SAVED SCIA model (.esa) by a vector in m, with its supports and loads: preview writes nothing. "
+    "LLSM moves the nodes and the free surface loads; members, plates, supports, hinges and the loads on members, "
+    "plates and edges follow the nodes. A model that holds anything else (internal edges, averaging strips, sections, "
+    "free point or line loads, loads SCIA generated, ...) is refused, with what it holds; say so, nothing is moved. "
+    "Always call this first, show the vector, what moves and the extent before and after, and ask once."
+)
 
 
 def _find_model(model_path: str, action: str) -> tuple[Path | None, dict | None]:
@@ -358,10 +370,51 @@ def register(add, ctx) -> None:
 
     combination_factors_preview.__doc__ = FACTORS_DOC
 
+    # --- Move the whole model ---
+    def model_move_preview(model_path: str, dx_m: _dx = 0.0, dy_m: _dy = 0.0, dz_m: _dz = 0.0) -> dict:
+        path, refused = _find_model(model_path, "preview")
+        if refused is not None:
+            return refused
+        return move_tools.preview_move(path, move_tools.MoveRequest(dx_m, dy_m, dz_m))
+
+    def model_move_apply(model_path: str, dx_m: _dx = 0.0, dy_m: _dy = 0.0, dz_m: _dz = 0.0,
+                         out_dir: str | None = None) -> dict:
+        """Write the move from model_move_preview to a NEW .esa next to the model and read it back.
+
+        The original is never changed. SCIA must be closed. Same vector as the preview. Waits up to 4 minutes; then
+        status "running" with a `job`, and model_move_status(job) until "done". Trust only `ok`, `mismatches` and
+        `other_changes`; report `output` to the engineer and that the model must be calculated again."""
+        started = time.monotonic()
+        path, refused = _find_model(model_path, "apply")
+        if refused is not None:
+            return refused
+        request = move_tools.MoveRequest(dx_m, dy_m, dz_m)
+        preview = move_tools.preview_move(path, request)
+        if not preview["ok"]:
+            return {**preview, "action": "apply"}
+        target = Path(out_dir) if out_dir else None
+        try:
+            job = move_tools.jobs.start(str(path), lambda progress: move_tools.apply_move(
+                path, request, out_dir=target, progress=progress))
+        except RuntimeError as exc:
+            return {**preview, "action": "apply", "ok": False, "problems": [str(exc)]}
+        return move_tools.jobs.wait(job.id, move_tools.MAX_WAIT_S - (time.monotonic() - started))
+
+    def model_move_status(job: str, wait_s: float = 240) -> dict:
+        """Wait (at most 4 minutes) for a move started by model_move_apply, and return where it is.
+
+        status "running": call again. status "done": the full result; trust only `ok`, `mismatches` and
+        `other_changes`, and report `output`."""
+        return move_tools.jobs.wait(job, wait_s)
+
+    model_move_preview.__doc__ = MOVE_DOC
+
     for fn in (bedding_preview, bedding_apply, moving_load_preview, moving_load_apply,
-               report_preview, report_write, combination_factors_preview, combination_factors_apply):
+               report_preview, report_write, combination_factors_preview, combination_factors_apply,
+               model_move_preview, model_move_apply):
         add(fn)
     add(combination_factors_status, shared_worker=False)
+    add(model_move_status, shared_worker=False)
     # Two status calls at once must not queue behind each other (2 x 240 s > the CLI's 300 s).
     add(report_status, shared_worker=False)
     # Reads a file only (up to a minute on a large model): it must not hold up the SCIA worker.
