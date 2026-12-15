@@ -25,6 +25,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 WORK = HERE / "work" / "panel"
 ANSWER_TIMEOUT_S = 900
+CLOSE_GRACE_S = 60
 
 
 def capture(hwnd: int, path: Path) -> None:
@@ -100,7 +101,11 @@ def drive(panel, home: Path, run: Path, messages: list[str], report: dict) -> No
     except Exception as exc:  # noqa: BLE001 - a demo: say what broke, close the panel
         report["error"] = repr(exc)
     finally:
+        (run / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
         panel.root.after(0, panel._on_close)
+        # On 2026-12-15 the panel's close did not finish when asked from here (not looked into): end the process.
+        time.sleep(CLOSE_GRACE_S)
+        os._exit(0)
 
 
 def inside(model: str, messages: list[str]) -> int:
@@ -113,10 +118,7 @@ def inside(model: str, messages: list[str]) -> int:
                                 always_on_top=False, dev_mode=False)
     report = {"model": model, "home": str(home), "turns": []}
     threading.Thread(target=drive, args=(panel, home, run, messages, report), daemon=True).start()
-    try:
-        panel.run()
-    finally:
-        (run / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+    panel.run()
     return 0
 
 
@@ -134,8 +136,9 @@ def main(model: str, messages: list[str]) -> int:
                LLSM_DEMO_RUN=str(run), LLSM_DEMO_INSIDE="1")
     proc = subprocess.Popen([sys.executable, __file__, str(copy), *messages], cwd=str(ROOT), env=env)
     seen: set[int] = set()
+    deadline = time.time() + 180 + len(messages) * ANSWER_TIMEOUT_S + CLOSE_GRACE_S
     try:
-        while proc.poll() is None:
+        while proc.poll() is None and time.time() < deadline:
             try:
                 seen |= {c.pid for c in psutil.Process(proc.pid).children(recursive=True)}
             except psutil.NoSuchProcess:
@@ -143,7 +146,7 @@ def main(model: str, messages: list[str]) -> int:
             time.sleep(2)
     finally:
         time.sleep(5)
-        for pid in seen:  # never leave the panel's tool server running
+        for pid in seen | {proc.pid}:  # never leave the panel or its tool server running
             try:
                 psutil.Process(pid).kill()
             except psutil.NoSuchProcess:

@@ -110,14 +110,15 @@ def test_a_point_on_the_plane():
 
 # --- the plan, on a model read through stand-in readers ------------------------------------------------------
 
-def fake_model(monkeypatch, counts=None, nodes=None, surfaces=None, saved_by=SAVED_BY, unread=()):
+def fake_model(monkeypatch, counts=None, nodes=None, surfaces=None, saved_by=SAVED_BY, unread=(), plates=()):
     nodes = nodes if nodes is not None else {"N1": (1, (0.0, 0.0, 0.0)), "N2": (2, (10.0, 0.0, 0.0))}
     surfaces = surfaces if surfaces is not None else {"SF1": surface_body(SQUARE, case_id=3)}
     counts = counts if counts is not None else {
         ec.NODES: len(nodes), ec.FREE_SURFACE_LOADS: len(surfaces), ec.BEAMS: 1, ec.CASES: 1}
     monkeypatch.setattr(ef, "read_report_index", lambda p: ef.ReportIndex([], counts, saved_by))
     monkeypatch.setattr(ef, "read_loads", lambda p: ef.LoadModel(
-        [], [ef.Node(n, i, pt) for n, (i, pt) in nodes.items()], [], [], [], [], unread_surfaces=list(unread)))
+        [], [ef.Node(n, i, pt) for n, (i, pt) in nodes.items()], list(plates), [], [], [],
+        unread_surfaces=list(unread)))
     monkeypatch.setattr(plan_mod.records, "table_objects", lambda p, progids: {
         ec.NODES: {n: (i, b"") for n, (i, _) in nodes.items()},
         ec.FREE_SURFACE_LOADS: {n: (100 + k, b) for k, (n, b) in enumerate(surfaces.items())}})
@@ -153,11 +154,20 @@ def test_a_model_of_known_kinds_is_planned(monkeypatch):
     (MoveRequest(dz_m=2), {"counts": {ec.NODES: 2, ec.FREE_SURFACE_LOADS: 2}},
      "1 free surface loads read where SCIA counts 2"),
     (MoveRequest(dz_m=2), {"unread": ["SFX"]}, "not read by the load reader"),
+    (MoveRequest(dz_m=2), {"plates": [ef.Plate("P1", (1, 2, 3), ())]}, "1 plates have an outline LLSM does not read"),
 ])
 def test_refusals(monkeypatch, request_, model, expected):
     fake_model(monkeypatch, **model)
     p = plan(Path("m.esa"), request_)
     assert any(expected in problem for problem in p.problems), p.problems
+
+
+def test_stored_results_and_reports_are_said_as_they_are():
+    def note(result_sets, reports):
+        return describe(MovePlan(MoveRequest(dz_m=1), result_sets=result_sets, reports=reports)).get("results_and_reports")
+    assert note(0, 0) is None
+    assert note(0, 1).startswith("The file holds 1 engineering report: ")
+    assert note(4, 2).startswith("The file holds stored results (4 result sets) and 2 engineering reports: ")
 
 
 def test_an_unknown_kind_is_refused_before_the_rest_is_read(monkeypatch):
@@ -207,19 +217,6 @@ def shift(p, d=D):
     return tuple(a + b for a, b in zip(p, d))
 
 
-def a_plan():
-    nodes = [NodeAt("N1", 1, (0.0, 0.0, 0.0)), NodeAt("N2", 2, (10.0, 0.0, 0.0))]
-    surfaces = [SurfaceAt("SF1", "LC1", SurfaceSettings(3, 2, 0, 0, 0, 0, -5e3, -5e3, -5e3, SQUARE, (0.0, 0.0, 0.0)))]
-    counts = {ec.NODES: 2, ec.FREE_SURFACE_LOADS: 1, ec.BEAMS: 1}
-    return MovePlan(MoveRequest(*D), SAVED_BY, tables.sort(counts), nodes, surfaces)
-
-
-def moved(p, d=D):
-    return replace(p, nodes=[replace(n, point=shift(n.point, d)) for n in p.nodes], surfaces=[
-        replace(s, settings=replace(s.settings, corners=tuple(shift(c, d) for c in s.settings.corners),
-                                    point=shift(s.settings.corners[0], d))) for s in p.surfaces])
-
-
 def contents(d=(0.0, 0.0, 0.0), **changes):
     c = ec.ModelContents(SAVED_BY, {3: "LC1"}, {"LC1": 0}, [], [], [], [], [], [], [], [], [], [], [], 0,
                          members=[ef.Member("B1", 1, shift((0.0, 0.0, 0.0), d), shift((10.0, 0.0, 0.0), d))])
@@ -232,7 +229,23 @@ def loads(d=(0.0, 0.0, 0.0)):
     return ef.LoadModel([], [], [ef.Plate("P1", (1, 2, 3, 4), tuple(shift(c, d) for c in SQUARE))], [], [], [])
 
 
-def run(tmp_path, after=None, contents_after=None, loads_after=None, writer_ok=True):
+def a_plan():
+    """A model as the plan reads it: two nodes, a member, a plate and a free load, with what the readers gave."""
+    nodes = [NodeAt("N1", 1, (0.0, 0.0, 0.0)), NodeAt("N2", 2, (10.0, 0.0, 0.0))]
+    surfaces = [SurfaceAt("SF1", "LC1", SurfaceSettings(3, 2, 0, 0, 0, 0, -5e3, -5e3, -5e3, SQUARE, (0.0, 0.0, 0.0)))]
+    counts = {ec.NODES: 2, ec.FREE_SURFACE_LOADS: 1, ec.BEAMS: 1, ec.PLATES: 1}
+    return MovePlan(MoveRequest(*D), SAVED_BY, tables.sort(counts), nodes, surfaces, contents=contents(), loads=loads())
+
+
+def moved(p, d=D):
+    """What a right write reads back as: everything with a place shifted by d, everything else the same."""
+    return replace(p, nodes=[replace(n, point=shift(n.point, d)) for n in p.nodes], surfaces=[
+        replace(s, settings=replace(s.settings, corners=tuple(shift(c, d) for c in s.settings.corners),
+                                    point=shift(s.settings.corners[0], d))) for s in p.surfaces],
+        contents=contents(d), loads=loads(d))
+
+
+def run(tmp_path, after=None, writer_ok=True):
     model = tmp_path / "brug.esa"
     model.write_bytes(b"x")
     before = a_plan()
@@ -248,10 +261,8 @@ def run(tmp_path, after=None, contents_after=None, loads_after=None, writer_ok=T
             Path(out).write_bytes(b"y")
         return OK if writer_ok else RunResult(1, "Failed", 1.0, "", "boom")
 
-    result = apply_move(
-        model, MoveRequest(*D), planner=lambda path, r: before if original(path) else after, writer=writer,
-        contents=lambda path: contents() if original(path) else (contents_after or contents(D)),
-        loads=lambda path: loads() if original(path) else (loads_after or loads(D)))
+    result = apply_move(model, MoveRequest(*D), planner=lambda path, r: before if original(path) else after,
+                        writer=writer)
     return result, written
 
 
@@ -293,18 +304,33 @@ def test_a_wrong_new_file_is_not_ok(tmp_path, after, expected):
 
 
 def test_members_and_plates_that_did_not_follow_are_not_ok(tmp_path):
-    result, _ = run(tmp_path, contents_after=contents(), loads_after=loads())
+    result, _ = run(tmp_path, after=replace(moved(a_plan()), contents=contents(), loads=loads()))
     assert not result["ok"]
     assert "members: 0 of 1 shifted by the vector" in result["mismatches"]
     assert "plates: 0 of 1 outlines shifted by the vector" in result["mismatches"]
 
 
 def test_anything_else_changing_is_not_ok(tmp_path):
-    result, _ = run(tmp_path, contents_after=contents(D, generated_loads=3))
+    result, _ = run(tmp_path, after=replace(moved(a_plan()), contents=contents(D, generated_loads=3)))
     assert not result["ok"] and result["other_changes"] == ["generated loads changed"]
-    counts = {ec.NODES: 2, ec.FREE_SURFACE_LOADS: 1, ec.BEAMS: 1, ec.HINGES: 1}
+    counts = {ec.NODES: 2, ec.FREE_SURFACE_LOADS: 1, ec.BEAMS: 1, ec.PLATES: 1, ec.HINGES: 1}
     result, _ = run(tmp_path, after=replace(moved(a_plan()), tables=tables.sort(counts)))
     assert not result["ok"] and result["other_changes"] == [f"SCIA counts 1 x {ec.HINGES}, was 0"]
+
+
+def test_a_new_file_the_plan_refuses_is_not_ok(tmp_path):
+    """The new file read as the source was: a refusal there (a count off, a kind that appeared) is a mismatch."""
+    result, _ = run(tmp_path, after=replace(moved(a_plan()), problems=["3 nodes read where SCIA counts 2"]))
+    assert not result["ok"] and "the new file: 3 nodes read where SCIA counts 2" in result["mismatches"]
+    result, _ = run(tmp_path, after=replace(moved(a_plan()), contents=None, loads=None, nodes=[], surfaces=[],
+                                            problems=["the model holds objects LLSM cannot move: 1 x X"]))
+    assert not result["ok"] and result["mismatches"] == ["the new file: the model holds objects LLSM cannot move: 1 x X"]
+
+
+def test_an_output_folder_that_does_not_exist_is_said_before_reading(tmp_path):
+    result = apply_move(tmp_path / "brug.esa", MoveRequest(*D), out_dir=tmp_path / "nope",
+                        planner=lambda p, r: pytest.fail("read"), writer=lambda *a, **k: pytest.fail("written"))
+    assert not result["ok"] and result["problems"] == [f"Output folder not found: {tmp_path / 'nope'}"]
 
 
 def test_a_failed_save_is_not_ok(tmp_path):

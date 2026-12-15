@@ -54,6 +54,9 @@ class MovePlan:
     result_sets: int = 0
     reports: int = 0
     problems: list[str] = field(default_factory=list)
+    # What the plan read, kept so the apply's read-back does not read the same file again.
+    contents: ec.ModelContents | None = None
+    loads: ef.LoadModel | None = None
 
 
 def _bbox(points) -> tuple[tuple[float, ...], tuple[float, ...]] | None:
@@ -93,14 +96,20 @@ def plan(path: Path, request: MoveRequest) -> MovePlan:
     if out.problems:
         return out
 
-    loads = ef.read_loads(path)
+    loads = out.loads = ef.read_loads(path)
     own = records.table_objects(path, (ec.NODES, ec.FREE_SURFACE_LOADS))
     node_ids = {name: oid for name, (oid, _) in own[ec.NODES].items()}
     out.nodes = [NodeAt(n.name, node_ids.get(n.name), n.point) for n in loads.nodes]
     logged = index.counts.get(ec.NODES, 0)
     if len(out.nodes) != logged or len(node_ids) != logged:
         out.problems.append(f"{len(out.nodes)} nodes read where SCIA counts {logged}")
-    cases = ec.read_contents(path).cases
+    # A plate whose outline is not read cannot be shown to have moved: refused before anything is written.
+    no_outline = [p.name for p in loads.plates if not p.outline]
+    if no_outline:
+        out.problems.append(f"{len(no_outline)} plates have an outline LLSM does not read (a node not resolved), so their "
+                            f"move cannot be checked: {', '.join(sorted(no_outline)[:5])}")
+    out.contents = ec.read_contents(path)
+    cases = out.contents.cases
     unreadable, from_to = [], []
     for name, (_, body) in own[ec.FREE_SURFACE_LOADS].items():
         settings = records.surface_settings(body)
@@ -140,8 +149,8 @@ def describe(p: MovePlan) -> dict:
         after = bounding_box(p, d)
         out["extent_m"] = {"before": {"min": [round(v, 3) for v in before[0]], "max": [round(v, 3) for v in before[1]]},
                            "after": {"min": [round(v, 3) for v in after[0]], "max": [round(v, 3) for v in after[1]]}}
-    if p.result_sets or p.reports:
-        out["results_and_reports"] = (
-            f"The file holds stored results ({p.result_sets} result sets) and {p.reports} engineering reports: the "
-            "move keeps them, but they show the model before the move until it is calculated again.")
+    held = [f"stored results ({p.result_sets} result sets)"] * bool(p.result_sets) +         [f"{p.reports} engineering report{'s' * (p.reports != 1)}"] * bool(p.reports)
+    if held:
+        out["results_and_reports"] = (f"The file holds {' and '.join(held)}: the move keeps them, but they show the "
+                                      "model before the move until it is calculated again.")
     return out

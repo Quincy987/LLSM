@@ -12,8 +12,6 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from ..scia import esa_contents as ec
-from ..scia import esa_file as ef
 from ..scia import esa_xml
 from ..scia.esa_file import EsaFormatError
 from ..scia.load_xml import FreeSurfaceRow, build_move_update
@@ -62,11 +60,13 @@ def _shifted(a, b, d) -> bool:
     return all(abs(bb - aa - dd) <= TOLERANCE_M for aa, bb, dd in zip(a, b, d))
 
 
-def compare(before: MovePlan, after: MovePlan, d: tuple[float, float, float],
-            contents_before: ec.ModelContents, contents_after: ec.ModelContents,
-            loads_before: ef.LoadModel, loads_after: ef.LoadModel) -> tuple[list[str], list[str], dict]:
-    """(mismatches of what moved, other changes, counts confirmed in the new file)."""
-    mismatches, other = [], []
+def compare(before: MovePlan, after: MovePlan, d: tuple[float, float, float]) -> tuple[list[str], list[str], dict]:
+    """(mismatches of what moved, other changes, counts confirmed in the new file), from what each plan read."""
+    mismatches, other = [f"the new file: {problem}" for problem in after.problems], []
+    if before.contents is None or before.loads is None or after.contents is None or after.loads is None:
+        return mismatches or ["the new file was not read whole"], other, {}
+    contents_before, contents_after = before.contents, after.contents
+    loads_before, loads_after = before.loads, after.loads
     nb, na = {n.name: n for n in before.nodes}, {n.name: n for n in after.nodes}
     if set(nb) != set(na):
         mismatches.append(f"nodes differ: {sorted(set(nb) ^ set(na))[:5]}")
@@ -120,18 +120,18 @@ def compare(before: MovePlan, after: MovePlan, d: tuple[float, float, float],
 
 def apply_move(model_path: Path, request: MoveRequest, out_dir: Path | None = None, planner=plan,
                writer: Callable[..., esa_xml.RunResult] = esa_xml.run_update,
-               contents: Callable[[Path], ec.ModelContents] = ec.read_contents,
-               loads: Callable[[Path], ef.LoadModel] = ef.read_loads,
                progress: Callable[[str], None] = lambda step: None) -> dict:
     """Move the model to a new file version and report what is really in it."""
     model_path = Path(model_path).resolve()  # ESA_XML runs from its install folder
+    if out_dir is not None and not Path(out_dir).is_dir():
+        result = _base("apply", model_path, request)
+        result.update(output=None, moved={}, mismatches=[], other_changes=[], seconds=None, esa_xml=None,
+                      problems=[f"Output folder not found: {out_dir}"])
+        return result
     progress("reading the model")
     result, before = _prepare("apply", model_path, request, planner)
     result.update(output=None, moved={}, mismatches=[], other_changes=[], seconds=None, esa_xml=None)
     if before is None or result["problems"]:
-        return result
-    if out_dir is not None and not Path(out_dir).is_dir():
-        result["problems"] = [f"Output folder not found: {out_dir}"]
         return result
     d = request.vector
     nodes = [(n.name, tuple(a + b for a, b in zip(n.point, d))) for n in before.nodes]
@@ -155,8 +155,7 @@ def apply_move(model_path: Path, request: MoveRequest, out_dir: Path | None = No
         return result
     progress("reading the new file back")
     try:
-        after = planner(output, request)
-        compared = compare(before, after, d, contents(model_path), contents(output), loads(model_path), loads(output))
+        compared = compare(before, planner(output, request), d)
     except (EsaFormatError, OSError) as exc:
         result["problems"] = [f"The saved file could not be read back: {exc}"]
         result["output"] = str(mark_failed(output))

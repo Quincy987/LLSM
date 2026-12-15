@@ -27,7 +27,10 @@ the gate passed.
 - A write goes to a new file version (`<model>_llsm-NN.esa`) and is read back. `ok` comes only from that read:
   every node with its own id shifted by the vector, every member end and plate outline shifted, every free load
   with the same settings and shifted corners, every other thing the contents reader reads unchanged, and the
-  object log counting the same objects. Anything else marks the file failed.
+  object log counting the same objects. The new file is read exactly as the source was, so anything the source
+  would be refused for there (a count that does not match, a kind of object that appeared) is a mismatch too.
+  Anything else marks the file failed. A plate whose outline LLSM does not read could not be checked, so such a
+  model is refused before anything is written.
 - Stored results and engineering reports are kept, but describe the model at its old place: the answer says to
   calculate again.
 
@@ -65,7 +68,9 @@ about 23.6 kN against about 22 kN from the five loads (indicative, not a check).
   measured 0). The source's SHA-256 unchanged. Passed (about 5 minutes, with two calculations).
 - Unit tests: `tests/unit/test_model_move.py` (classification, refusals, the record layout, the XML, and a
   read-back that fails on a node added instead of moved, a node not shifted, a load with another value or case,
-  a member or plate that did not follow, any other change, a changed count).
+  a member or plate that did not follow, any other change, a changed count, a new file its own read refuses).
+- After the code review (same day) the live test passed again in 242 s: the read-back now uses what the reads
+  before and after the write found, instead of reading both files a second time.
 
 ## Bridge N01: refused
 
@@ -117,8 +122,9 @@ sentence and one answer:
   file, which is what moves them. Not wrong, but the tool itself only proves the nodes, members, plates and free
   loads moved.
 - The SHA-256 of the fixture and of both its copies is unchanged.
-- No SCIA, ESA_XML or tool server was left running. The driver's own close of the panel did not finish (a Tk call
-  from its worker thread); the driver then stopped the panel and its server.
+- No SCIA, ESA_XML or tool server was left running. The panel's close, asked from the driver, did not finish (not
+  looked into: the driver's own call or the panel's close path); the panel and its server were stopped by hand. The
+  driver now ends them itself 60 s after the last answer.
 - Screenshots: `Documents\LLSM demo\LLSM-model-verschuiven-{voorbeeld,klaar}.png`.
 
 ## Not verified / not done

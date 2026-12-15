@@ -7,6 +7,7 @@ in the model is overwritten (S7), so callers must check for collisions first.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from decimal import Decimal
 from xml.sax.saxutils import quoteattr
@@ -87,9 +88,9 @@ class SurfaceForceRow:
     corners: tuple[tuple[float, float, float], ...]
 
 
-def _corners(index: int, corners: tuple[tuple[float, float, float], ...], text=None) -> str:
-    """A 'Table of geometry'. ``text`` writes a coordinate (default: nine decimals; the move writes them exact)."""
-    cell = text or (lambda k, value: _value(k, float(value)))
+def _corners(index: int, corners: tuple[tuple[float, float, float], ...], cell=None) -> str:
+    """A 'Table of geometry'. ``cell(k, value)`` writes a coordinate (default: nine decimals; the move: exact)."""
+    cell = cell or (lambda k, value: _value(k, float(value)))
     rows = "\n".join(
         f"""             <row id="{i}">
                {cell(0, x)}
@@ -279,14 +280,14 @@ def factor_text(value: float) -> str:
     """A coefficient written so that it reads back as the same double: the shortest text that round-trips,
     never an exponent. ``number`` rounds to nine decimals, which would change a factor such as 1/3."""
     value = float(value)
-    text = repr(value)
-    if "e" in text.lower():
-        text = f"{value:.20f}".rstrip("0").rstrip(".")
-        if float(text) != value:
-            raise ValueError(f"coefficient {value!r} cannot be written without an exponent")
-    if float(text) == 0:
-        return "0"
-    return text.removesuffix(".0")
+    return "0" if value == 0 else _plain(value)
+
+
+def _plain(value: float) -> str:
+    """The shortest digits that read back as the same double, without an exponent (SCIA's XML takes none)."""
+    if not math.isfinite(value):
+        raise ValueError(f"{value!r} is not a number SCIA can store")
+    return format(Decimal(repr(value)), "f").removesuffix(".0")
 
 
 def _reference_ids(names: list[str], first: int, limit: int = _FIRST_NEW_ID) -> dict[str, int]:
@@ -410,12 +411,7 @@ def coordinate_text(value: float) -> str:
     """A coordinate in m written so it reads back as the same number (no rounding to nine decimals: a move must
     shift by exactly the vector). Below 1e-12 m it is 0: arithmetic noise, not a position."""
     value = float(value)
-    if abs(value) < 1e-12:
-        return "0"
-    text = format(Decimal(repr(value)), "f")  # the shortest digits that read back the same, without an exponent
-    if float(text) != value:
-        raise ValueError(f"coordinate {value!r} cannot be written without an exponent")
-    return text.removesuffix(".0")
+    return "0" if abs(value) < 1e-12 else _plain(value)
 
 
 def _exact(index: int, value: float) -> str:
