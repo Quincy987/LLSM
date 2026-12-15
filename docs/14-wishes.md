@@ -33,7 +33,7 @@ know yet what is wanted).
 | Geert, 11-24 | Move the whole model "inclusief alle belastingen en opleggingen met {x} meter" | not yet | — | See §2 |
 | Geert, 11-24 | Two piles at {x}, {y} "met dezelfde lengte, doorsnede, beddingen en opleggingen", "scharnierend … zodat ze enkel een axiale kracht opnemen" | partly | Beddings on a pile the engineer drew: bedding tool | See §2 |
 | Geert, 11-24 | Read the new belastingnota for kademuren, then "alle belastinggevallen aan je kademuur model toevoegt"; or a reference design's report | not yet | — | See §2 |
-| Geert, 11-24 | "in alle BGT-frequente belastingcombinaties de combinatiefactor van belastinggevallen {x} t/m {x} aanpassen naar {x}" | partly | Reading: tool `model_contents` shows the factor of a range of cases in every combination of one kind (`docs/verify/model-contents.md`); [12](12-plan-combinations.md) §8 (edit mode) | Writing a changed factor: never done (see §2) |
+| Geert, 11-24 | "in alle BGT-frequente belastingcombinaties de combinatiefactor van belastinggevallen {x} t/m {x} aanpassen naar {x}" | works | Tools `combination_factors_preview` / `_apply` / `_status`, CLI `llsm combinations`: per combination old -> new, a new file version, read back; on a copy of bridge N01 108 factors in 101 s (`docs/verify/combination-edit.md`) | Envelope and Linear combinations only; recalculate in SCIA afterwards |
 | Geert, 11-24 | "op mogelijk maatgevende locaties voor een doorsnedetoets in UGT, de combinaties van optredende momenten, normaalkrachten en dwarskrachten klaarzetten om in IDEA" | partly | SCIA's own report of a saved model, calculated on a copy if needed (`docs/verify/report.md`); [11](11-plan-results-to-idea.md) §8 | See §2 |
 | Geert, 12-02 | IDEA from the combination key: per peak of mxD+/-, myD+/- and shear the governing combination key, expanded linearly to all basic quantities at that spot, then the same for SLS char and freq; start: "dat je bijvoorbeeld hebt achterhaald dat de piek van MxD- in UGT optreedt op bepaalde x,y,z coördinaten" and LLSM gives the basic quantities there | partly | Expanding a key needs the combination contents: read (`model_contents`); method and reuse of the toetsmodel: [11](11-plan-results-to-idea.md) §8 | Results at a point per case for a saved model |
 
@@ -73,11 +73,11 @@ loads or loads on plates.
    groups with point forces and free surface loads, and only the moving-load tool uses it; a
    kademuur's loads also need permanent groups, line loads and loads on plates or walls. Any route
    must show the cases from the document as a table the engineer confirms before writing.
-4. **Combination factors: not yet.** Only *new* linear combinations have been written: one case at
-   coefficient 1 each in shipped code (`build_case_classes_update` in `load_xml.py`), three cases at
-   1.0 in spike S8 (`docs/verify/phase3-moving-load.md`). A factor other than 1, and any change to an
-   existing combination, have never been written. Reading the contents of the engineer's
-   combinations is not built (TODO Phase 3 "Decode combinations in the reader").
+4. **Combination factors: works (2026-12-15).** The factor of a range of cases in the engineer's
+   combinations can be changed: preview old -> new per combination, then a new file version, read
+   back. Envelope and Linear combinations; EN code combinations are refused. SCIA keeps a combination
+   written under its own name and rebuilds its `.1` copy; it replaces the rows by position, so LLSM
+   writes every entry (`docs/verify/combination-edit.md`). New combinations are still a proposal ([12](12-plan-combinations.md)).
 5. **Forces for IDEA: partly.** SCIA's own report prints the forces of a saved model that carries a
    report, on a copy calculated first if needed.
    Choosing the sections and putting the concurrent M, N and V together is not built

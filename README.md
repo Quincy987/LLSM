@@ -267,7 +267,7 @@ LLSM/
 
 What was tested, and how, per phase: [`docs/verify/`](docs/verify/) (route spike, beddings, pilot, moving load, traffic rules, report, builder rules, chat formatting).
 
-## Current tool surface (32 tools; 33 with `close_scia` in the legacy stdio flow)
+## Current tool surface (35 tools; 36 with `close_scia` in the legacy stdio flow)
 
 One list, defined once in `src/llsm/server_tools/` and offered by the MCP server to every backend: Claude Code, the Anthropic API, OpenAI, Gemini and local models.
 
@@ -283,6 +283,7 @@ One list, defined once in `src/llsm/server_tools/` and offered by the MCP server
 - **Moving load on a saved model**: `moving_load_preview`, `moving_load_apply` (an even step, or `rule='toetsmodel'`: LM1 per notional lane at the plaatbruggen toetsmodel's positions, wheels as 0.4 × 0.4 m surface loads)
 - **Results report of a saved model**: `report_preview`, `report_write`, `report_status`
 - **What is in a saved model**: `model_contents` (read-only)
+- **Factors in the engineer's combinations of a saved model**: `combination_factors_preview`, `combination_factors_apply`, `combination_factors_status` (Envelope and Linear combinations; a new `<model>_llsm-NN.esa`, read back; also `llsm combinations`)
 
 Names are unique per model: an `add_*` with a name that already exists is refused and adds nothing.
 
@@ -290,7 +291,7 @@ Names are unique per model: an `add_*` with a name that already exists is refuse
 
 - Cross-sections are rectangular-only (no IPE/HEA library lookup yet).
 - Building a model from scratch: no point loads, surface loads or slabs yet (point and surface loads on a saved model: see Moving load).
-- LLSM writes no load combinations into a model, neither when building nor on a saved one ([`docs/12-plan-combinations.md`](docs/12-plan-combinations.md) is a proposal; the moving-load envelope is open). Only the report's chapter per load case uses one combination per case, on its throwaway print copy.
+- LLSM makes no new load combinations, neither when building nor on a saved one ([`docs/12-plan-combinations.md`](docs/12-plan-combinations.md) is a proposal; the moving-load envelope is open). It does change the factors of combinations the engineer made in a saved model (Envelope and Linear only, [`docs/verify/combination-edit.md`](docs/verify/combination-edit.md)). The report's chapter per load case uses one combination per case, on its throwaway print copy.
 - The OpenAPI cannot attach to a SCIA the engineer opened by hand, nor read back a model it did not build ([`docs/03-scia-integration.md`](docs/03-scia-integration.md)). So the saved-model routes work on the file through ESA_XML, with SCIA closed: beddings and moving load write a new `<model>_llsm-NN.esa` next to it; the report prints from a copy.
 - Calculating from the chat needs the start model (`llsm start-model`, see `llsm diagnose`). A material without a grade from SCIA's library gets SCIA's default concrete (forces right only when all members share it, no deflections). Free motions are checked for members rigidly connected at shared nodes: LLSM has no hinges or springs. Support reactions are not read. The SCIA window itself stays uncalculated: the numbers come from a copy ([`docs/verify/calc-run.md`](docs/verify/calc-run.md)).
 - Single SCIA install assumed on the machine.

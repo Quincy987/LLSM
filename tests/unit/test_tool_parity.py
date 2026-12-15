@@ -63,7 +63,8 @@ def test_the_split_changed_nothing_but_the_added_choices(listings):
     """Against the server of v0.3.22: every tool still there with the same description, schemas only gained.
 
     New tools may be added. A changed description or instruction text fails here: if that was on purpose,
-    re-check the recorded demos it affects and write a new baseline.
+    re-check the recorded demos it affects and write a new baseline. The instructions in the baseline were
+    renewed on 2026-12-15 for one added paragraph (combination factors); every other sentence is unchanged.
     """
     before = json.loads(BASELINE.read_text(encoding="utf-8"))
     for mode in ("persistent", "stdio"):

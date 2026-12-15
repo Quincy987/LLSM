@@ -1,15 +1,17 @@
-"""Saved models (.esa) the engineer made: what is in them, beddings, traffic, and SCIA's own report.
+"""Saved models (.esa) the engineer made: what is in them, beddings, traffic, combination factors, and SCIA's own report.
 
 The writers never change the original: each writes a new file next to it (or prints from a copy).
 """
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Annotated
 
 from pydantic import Field
 
 from .. import bedding as bedding_tools
+from .. import combinations as combination_tools
 from .. import moving_load as moving_load_tools
 from .. import report as report_tools
 from ..scia import model_lookup
@@ -30,6 +32,27 @@ MODEL_CONTENTS_DOC = (
     "under not_read, names_only, warnings, left_out and filters_ignored. A model of several hundred MB takes up to "
     "a minute the first time; follow-up questions on the same file are instant."
 )
+
+
+FACTORS_DOC = (
+    "Change the factor of load cases in load combinations the engineer made in a SAVED SCIA model (.esa). "
+    "preview writes nothing: per combination every factor old -> new, the combinations of the selection that "
+    "hold none of the cases, the ones not changed and why. Always call it first, show it and ask once. "
+    "cases: names, globs or a range 'BG06-1..BG06-18' / 'BG06-1 t/m BG06-18', comma-separated. factor: the new "
+    "factor for each of those cases. name: part of the combinations' names or a glob; words like 'frequent', "
+    "'freq', 'karakteristiek' usually sit in the NAME ('BGT-freq*'), not in the SCIA type: the engineer's "
+    "frequent combinations are mostly Envelope - serviceability. kind: ULS/UGT, SLS/BGT, linear, envelope or a "
+    "SCIA type name, to narrow further. Only Envelope and Linear combinations are changed; SCIA's own copies "
+    "('<name>.1') follow by themselves. When `note` says the cases have different factors now (e.g. 0.8 in the "
+    "basis and 0.64 in 'situatie 1/2'), say so and ask whether every one becomes the new factor."
+)
+
+
+# Arguments of the combination-factor tools (module level: the server evaluates annotations by name).
+_cases = Annotated[str, Field(description="Load cases: names, globs or a range 'A..B' / 'A t/m B', comma-separated.")]
+_factor = Annotated[float, Field(description="The new factor of each of these cases, e.g. 0.7.")]
+_name = Annotated[str | None, Field(description="Part of the combinations' names, or a glob such as 'BGT-freq*'.")]
+_kind = Annotated[str | None, Field(description="ULS/UGT, SLS/BGT, linear, envelope, or a SCIA type name.")]
 
 
 def _find_model(model_path: str, action: str) -> tuple[Path | None, dict | None]:
@@ -291,9 +314,54 @@ def register(add, ctx) -> None:
         then `ok` is false and the problems say what to do."""
         return report_tools.jobs.wait(job, wait_s)
 
+    # --- Factors in the engineer's combinations ---
+
+    def combination_factors_preview(model_path: str, cases: _cases, factor: _factor, name: _name = None,
+                                    kind: _kind = None) -> dict:
+        path, refused = _find_model(model_path, "preview")
+        if refused is not None:
+            return refused
+        return combination_tools.preview_factors(
+            path, combination_tools.FactorRequest(cases=cases, factor=factor, name=name, kind=kind))
+
+    def combination_factors_apply(model_path: str, cases: _cases, factor: _factor, name: _name = None,
+                                  kind: _kind = None, out_dir: str | None = None) -> dict:
+        """Write the factors from combination_factors_preview to a NEW .esa next to the model and read it back.
+
+        The original is never changed. SCIA must be closed. Same arguments as the preview. Waits up to 4 minutes;
+        a large model takes longer: then status "running" with a `job`, and combination_factors_status(job)
+        until "done". Trust only `ok`, `mismatches` and `other_changes`; report `output` to the engineer and that
+        results must be recalculated in SCIA."""
+        started = time.monotonic()
+        path, refused = _find_model(model_path, "apply")
+        if refused is not None:
+            return refused
+        request = combination_tools.FactorRequest(cases=cases, factor=factor, name=name, kind=kind)
+        preview = combination_tools.preview_factors(path, request)  # up to a minute for a first read of 770 MB
+        if not preview["ok"]:
+            return {**preview, "action": "apply"}
+        target = Path(out_dir) if out_dir else None
+        try:
+            job = combination_tools.jobs.start(str(path), lambda progress: combination_tools.apply_factors(
+                path, request, out_dir=target, progress=progress))
+        except RuntimeError as exc:
+            return {**preview, "action": "apply", "ok": False, "problems": [str(exc)]}
+        # One call may last 300 s in Claude Code: the read above counts against the wait.
+        return combination_tools.jobs.wait(job.id, combination_tools.MAX_WAIT_S - (time.monotonic() - started))
+
+    def combination_factors_status(job: str, wait_s: float = 240) -> dict:
+        """Wait (at most 4 minutes) for a change started by combination_factors_apply, and return where it is.
+
+        status "running": call again. status "done": the full result; trust only `ok`, `mismatches` and
+        `other_changes`, and report `output`."""
+        return combination_tools.jobs.wait(job, wait_s)
+
+    combination_factors_preview.__doc__ = FACTORS_DOC
+
     for fn in (bedding_preview, bedding_apply, moving_load_preview, moving_load_apply,
-               report_preview, report_write):
+               report_preview, report_write, combination_factors_preview, combination_factors_apply):
         add(fn)
+    add(combination_factors_status, shared_worker=False)
     # Two status calls at once must not queue behind each other (2 x 240 s > the CLI's 300 s).
     add(report_status, shared_worker=False)
     # Reads a file only (up to a minute on a large model): it must not hold up the SCIA worker.
