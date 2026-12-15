@@ -127,6 +127,18 @@ sentence and one answer:
   driver now ends them itself 60 s after the last answer.
 - Screenshots: `Documents\LLSM demo\LLSM-model-verschuiven-{voorbeeld,klaar}.png`.
 
+**Again with the final code (after the review, commit 2ccd4d4), on a fresh copy of the fixture:**
+- `llsm move brugdek.esa --dx 1.5 --dy -2 --dz 0.75 --write`: ok in 60 s, 8 nodes, 4 members, 1 plate and 143 free
+  loads, no mismatches or other changes. Read apart from the tool: 8 of 8 nodes and 143 of 143 free loads shifted by
+  exactly the vector with the same settings; supports, hinges, the line hinge, plate and edge loads, line supports,
+  cases and result classes the same.
+- `llsm move` refuses with exit 1: no vector ("the vector is zero"), `--dz 6000` ("a shift over 5000 m ... a value
+  in mm?"), and N01 with the 14 kinds named.
+- The same two chat messages in the panel: the preview in 24 s (the same table and extent, asked once), the new
+  file after "ja" in 60 s. Read apart from the tool: 8 of 8 nodes and 143 of 143 free loads exactly 2 m higher,
+  everything else the same. The driver closed the panel and its server itself; no SCIA, ESA_XML, tool server or
+  port 8765 left; no error in the server's or the panel's log. The fixture's SHA-256 and both copies' unchanged.
+
 ## Not verified / not done
 
 - Any kind in the refused list above, so no real bridge model of the gemeente moves yet.
