@@ -68,6 +68,13 @@ def preview_factors(model_path: Path, request: FactorRequest, reader: Reader = o
     return result
 
 
+def _confirmed(p: FactorPlan, after: ec.ModelContents) -> int:
+    """How many of the planned changes the new file holds: (combination, case) at the new factor."""
+    read = {c.name: dict((e.case, e.factor) for e in c.entries or ()) for c in after.combinations if c.parent is None}
+    return sum(1 for ch in p.changes for case, _ in ch.changed
+               if read.get(ch.combination.name, {}).get(case) == p.request.factor)
+
+
 def _after_matches(p: FactorPlan, after: ec.ModelContents) -> list[str]:
     """Every changed combination, and SCIA's copy of it, holds exactly the planned entries."""
     planned = {r.name: [(c, f) for c, f in r.entries] for r in p.rows}
@@ -150,8 +157,7 @@ def apply_factors(model_path: Path, request: FactorRequest, out_dir: Path | None
         return result
     result["mismatches"] = _after_matches(p, after)
     result["other_changes"] = _other_changes(before, after, p)
-    if not result["mismatches"]:
-        result["written"] = result["expected"]
+    result["written"] = _confirmed(p, after)  # counted in the new file, never taken from the plan
     changed = {r.name for r in p.rows}
     result["copies_read_back"] = sum(1 for c in after.combinations if c.parent in changed)
     result["ok"] = not result["mismatches"] and not result["other_changes"]

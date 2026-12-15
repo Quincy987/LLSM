@@ -276,18 +276,31 @@ def factor_text(value: float) -> str:
     never an exponent. ``number`` rounds to nine decimals, which would change a factor such as 1/3."""
     value = float(value)
     text = repr(value)
-    if "e" in text or "E" in text:
+    if "e" in text.lower():
         text = f"{value:.20f}".rstrip("0").rstrip(".")
         if float(text) != value:
             raise ValueError(f"coefficient {value!r} cannot be written without an exponent")
-    return "0" if text in ("-0.0", "0.0", "-0") else text.removesuffix(".0") if text.endswith(".0") else text
+    if float(text) == 0:
+        return "0"
+    return text.removesuffix(".0")
 
 
-def _combination_object(object_id: int, combination: CombinationRow, first_case_ref: int = _UNLISTED_ID) -> str:
-    """One combination with its type and every case row; cases are referred to by name (an id not in the document)."""
+def _reference_ids(names: list[str], first: int, limit: int = _FIRST_NEW_ID) -> dict[str, int]:
+    """One id per distinct name for references to objects that are not in the document (SCIA resolves them by
+    name). The same id must never stand for two names, nor equal the id of an object the document writes."""
+    ids: dict[str, int] = {}
+    for name in names:
+        ids.setdefault(name, first + len(ids))
+    if ids and max(ids.values()) >= limit:
+        raise ValueError(f"{len(ids)} names to refer to: more than the {limit - first} ids this update can give")
+    return ids
+
+
+def _combination_object(object_id: int, combination: CombinationRow, case_ids: dict[str, int]) -> str:
+    """One combination with its type and every case row; a case is referred to by name, with its own id."""
     rows = "\n".join(
         f'               <row id="{r}">{_value(0, case)}<p1 v="{factor_text(factor)}"/>'
-        f'{_ref(2, first_case_ref + r, case)}</row>'
+        f'{_ref(2, case_ids[case], case)}</row>'
         for r, (case, factor) in enumerate(combination.entries)
     )
     return _object(object_id, combination.name, [_value(0, combination.name), _value(1, combination.kind), f"""<p2 t="">
@@ -348,10 +361,11 @@ def build_case_classes_update(cases: list[str], def_name: str = RESULT_CLASSES_D
     if len(set(cases)) != len(cases):
         raise ValueError("load case names must be unique")
     combinations, classes = [], []
+    case_ids = _reference_ids(cases, _UNLISTED_ID)
     for i, case in enumerate(cases):
         combo_id = _FIRST_NEW_ID + i
         combinations.append(_combination_object(combo_id, CombinationRow(case, LINEAR_SLS, ((case, 1.0),)),
-                                                first_case_ref=_UNLISTED_ID + i))
+                                                case_ids))
         classes.append(_class_object(_FIRST_NEW_ID + i, case, [(combo_id, case)]))
     return _document([_combinations_table(combinations), _classes_table(classes)], def_name)
 
@@ -375,11 +389,14 @@ def build_combinations_update(combinations: list[CombinationRow], classes: dict[
         if not 0 <= int(c.kind) <= 11:
             raise ValueError(f"combination {c.name}: type {c.kind} is not one of SCIA's 0..11")
     ids = {c.name: _FIRST_NEW_ID + i for i, c in enumerate(combinations)}
-    parts = [_combinations_table([_combination_object(ids[c.name], c) for c in combinations])]
+    # References: one id per load case, and after them one per existing combination a class names; all below
+    # the ids of the objects written here.
+    case_ids = _reference_ids([case for c in combinations for case, _ in c.entries], _UNLISTED_ID)
+    parts = [_combinations_table([_combination_object(ids[c.name], c, case_ids) for c in combinations])]
     if classes:
-        objects = []
-        for i, (name, members) in enumerate(classes.items()):
-            refs = [(ids.get(m, _UNLISTED_ID + 500 + i * 100 + j), m) for j, m in enumerate(members)]
-            objects.append(_class_object(_FIRST_NEW_ID + 500 + i, name, refs))
+        existing = [m for members in classes.values() for m in members if m not in ids]
+        refs = {**_reference_ids(existing, _UNLISTED_ID + len(case_ids)), **ids}
+        objects = [_class_object(_FIRST_NEW_ID + len(combinations) + i, name, [(refs[m], m) for m in members])
+                   for i, (name, members) in enumerate(classes.items())]
         parts.append(_classes_table(objects))
     return _document(parts, def_name)

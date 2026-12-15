@@ -18,6 +18,9 @@ Built in three gated steps; each gate passed.
 - A write goes to a new file version (`<model>_llsm-NN.esa`) and is read back. `ok` comes only from that read.
 - Factors are written as the shortest text that reads back as the same number (`0.676`, `0.30000000000000004`),
   never rounded: `number()`'s nine decimals would change an untouched factor such as 1/3.
+- Load cases are referred to by name with an id that is not in the document. Each case gets one such id for the
+  whole update, so the same id never stands for two cases when combinations list their cases in another order,
+  and no reference id equals the id of an object written (over 1000 distinct cases in one update is refused).
 
 ## Step 1: spike on a fixture (`phase0/combination_edit/spike.py`)
 
@@ -113,6 +116,9 @@ factors without recalculating is **not checked**, so the tools say to recalculat
 Checks of the tools:
 - `llsm combinations fixture.esa --cases BG2..BG3 --factor 0.7 --name "LLSM-*" --write` on a copy of the
   fixture: ok, 8 of 8 factors, no other changes, 37 s.
+- The bridge again through the final code (`llsm combinations ... --cases "BG06-1 t/m BG06-18" --factor 0.7
+  --name "BGT-freq*" --write`): ok, 108 of 108 written, SCIA's 6 copies read back, no other changes; write 66 s,
+  142 s in all.
 - Live test `tests/live/test_combination_factors_live.py`: on a copy of the demo deck it writes through the
   apply function, reads back the two combinations and their copies, and calculates. The linear combination's
   column forces equal 1.35 x self weight + 0.7 x each traffic case. Passed in 129.6 s.

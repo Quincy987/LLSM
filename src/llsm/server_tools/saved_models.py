@@ -4,6 +4,7 @@ The writers never change the original: each writes a new file next to it (or pri
 """
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Annotated
 
@@ -331,11 +332,12 @@ def register(add, ctx) -> None:
         a large model takes longer: then status "running" with a `job`, and combination_factors_status(job)
         until "done". Trust only `ok`, `mismatches` and `other_changes`; report `output` to the engineer and that
         results must be recalculated in SCIA."""
+        started = time.monotonic()
         path, refused = _find_model(model_path, "apply")
         if refused is not None:
             return refused
         request = combination_tools.FactorRequest(cases=cases, factor=factor, name=name, kind=kind)
-        preview = combination_tools.preview_factors(path, request)
+        preview = combination_tools.preview_factors(path, request)  # up to a minute for a first read of 770 MB
         if not preview["ok"]:
             return {**preview, "action": "apply"}
         target = Path(out_dir) if out_dir else None
@@ -344,7 +346,8 @@ def register(add, ctx) -> None:
                 path, request, out_dir=target, progress=progress))
         except RuntimeError as exc:
             return {**preview, "action": "apply", "ok": False, "problems": [str(exc)]}
-        return combination_tools.jobs.wait(job.id)
+        # One call may last 300 s in Claude Code: the read above counts against the wait.
+        return combination_tools.jobs.wait(job.id, combination_tools.MAX_WAIT_S - (time.monotonic() - started))
 
     def combination_factors_status(job: str, wait_s: float = 240) -> dict:
         """Wait (at most 4 minutes) for a change started by combination_factors_apply, and return where it is.

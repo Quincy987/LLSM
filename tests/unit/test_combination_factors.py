@@ -95,6 +95,7 @@ def test_refusals():
     assert plan(model(), replace(GEERT, factor=135.0)).problems  # 1,35 typed as 135
     assert plan(model(), replace(GEERT, cases="BG99")).problems
     assert plan(model(), replace(GEERT, name="nothing*")).names_in_model
+    assert "only copies SCIA keeps" in plan(model(), replace(GEERT, name="BGT-freq gr2.1")).problems[0]
     unread = model(combinations=[ec.Combination("BGT-freq gr2", 1, None)])
     assert "could not be read in full" in plan(unread, GEERT).refused[0]
     twice = model(combinations=[combo("BGT-freq gr2", 1, [("BG06-1", 0.8), ("BG06-1", 0.8)])])
@@ -231,3 +232,32 @@ def test_an_untested_version_or_an_older_one(tmp_path):
     fake.before = replace(fake.before, saved_by="+D_344_19.1.3030.32")
     result = preview_factors(fake.model_path, GEERT, reader=fake.reader)
     assert result["ok"] and any("older SCIA may not open it" in w for w in result["warnings"])
+
+
+def test_one_reference_id_per_load_case_whatever_the_order():
+    """Rows in another order must not let one id stand for two cases (SCIA resolves an unlisted id by name)."""
+    xml = build_combinations_update([CombinationRow("A", 1, (("BG01", 1.0), ("BG07", 0.8))),
+                                     CombinationRow("B", 1, (("BG07", 0.5), ("BG01", 0.9)))])
+    refs = re.findall(r'<p2 i="(\d+)" n="([^"]+)"/>', xml)
+    by_id: dict[str, set[str]] = {}
+    for ref_id, name in refs:
+        by_id.setdefault(ref_id, set()).add(name)
+    assert len(refs) == 4 and all(len(names) == 1 for names in by_id.values())
+    objects = set(re.findall(r'<obj id="(\d+)"', xml))
+    assert not objects & set(by_id)  # a reference never takes the id of an object written here
+
+
+def test_too_many_load_cases_for_the_id_range_is_refused():
+    many = tuple((f"BG{i}", 1.0) for i in range(1001))
+    with pytest.raises(ValueError, match="ids"):
+        build_combinations_update([CombinationRow("C", 1, many)])
+
+
+def test_written_is_counted_in_the_new_file(tmp_path):
+    fake = Fake(tmp_path)
+    good = written(fake.before, GEERT)
+    fake.after = replace(good, combinations=[
+        combo(c.name, c.kind, [(e.case, 0.75 if (e.case, c.name) == ("BG06-1", "BGT-freq gr2") else e.factor)
+                               for e in c.entries], c.parent) for c in good.combinations])
+    result = apply_factors(fake.model_path, GEERT, reader=fake.reader, writer=fake.writer)
+    assert not result["ok"] and result["expected"] == 9 and result["written"] == 8

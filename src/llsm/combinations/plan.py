@@ -50,7 +50,7 @@ class FactorPlan:
     unchanged: list[str] = field(default_factory=list)  # selected, hold the cases, already at the factor
     hold_none: list[str] = field(default_factory=list)  # selected, but hold none of the cases
     refused: list[str] = field(default_factory=list)  # selected, but not changed, with the reason
-    copies: int = 0  # SCIA's own copies of the selected combinations, never selected themselves
+    copies: int = 0  # SCIA's own copies of the combinations that change; never written, SCIA rebuilds them
     problems: list[str] = field(default_factory=list)
     names_in_model: list[str] = field(default_factory=list)  # when the selection matched nothing
 
@@ -91,6 +91,7 @@ def plan(contents: ec.ModelContents, request: FactorRequest) -> FactorPlan:
     if factor is None or not FACTOR_RANGE[0] <= float(factor) <= FACTOR_RANGE[1]:
         out.problems.append(f"factor {factor!r} is outside {FACTOR_RANGE[0]:g} .. {FACTOR_RANGE[1]:g}")
         return out
+    factor = float(factor)
     case_names = list(contents.cases.values())
     if not case_names:
         out.problems.append("the load cases of this model could not be read")
@@ -109,10 +110,11 @@ def plan(contents: ec.ModelContents, request: FactorRequest) -> FactorPlan:
                if overview.name_match(request.name, c.name, exact) and overview.kind_match(request.kind, c)]
     own = [c for c in matched if c.parent is None]
     selected = {c.name for c in own}
-    out.copies = sum(1 for c in contents.combinations if c.parent in selected)
     if not own:
-        out.problems.append("no combination matches" + (f" name '{request.name}'" if request.name else "")
-                            + (f" kind '{request.kind}'" if request.kind else ""))
+        asked = (f" name '{request.name}'" if request.name else "") + (f" kind '{request.kind}'" if request.kind else "")
+        out.problems.append(
+            f"only copies SCIA keeps itself match{asked} ({', '.join(c.name for c in matched[:5])}): they follow "
+            "the combination they come from; change that one" if matched else "no combination matches" + asked)
         out.names_in_model = [c.name for c in contents.combinations if c.parent is None]
         return out
     names = [c.name for c in contents.combinations]
@@ -147,6 +149,8 @@ def plan(contents: ec.ModelContents, request: FactorRequest) -> FactorPlan:
                                                      for e in c.entries))
         out.changes.append(Change(c, after, changed, [e.case for e in held if e.factor == factor],
                                   [n for n in chosen if n not in {e.case for e in c.entries}]))
+    changing = {ch.combination.name for ch in out.changes}
+    out.copies = sum(1 for c in contents.combinations if c.parent in changing)
     if not out.changes and not out.problems:
         out.problems.append("nothing to change: " + (
             "the selected combinations already have this factor" if out.unchanged else
