@@ -43,14 +43,14 @@ def test_combinations_equal_scias_own_table(result):
     assert t.extra == {"factors_compared": 1652, "factors_equal": 1652}
 
 
-@pytest.mark.parametrize("part", [p for p in PARTS if p != "line_hinges"])
+@pytest.mark.parametrize("part", list(PARTS))
 def test_table_agrees(result, part):
     t = {t.part: t for t in result.tables}[part]
     assert t.passed, (t.different, t.only_report, t.only_llsm)
 
 
-@pytest.mark.xfail(strict=True, reason="LLSM gives line hinge L5's extent from SCIA's stored origin (the edge's end) "
-                                      "as if from its start: 0-0.48 where SCIA prints 0.52-1 from the start")
-def test_line_hinges_agree(result):
-    t = {t.part: t for t in result.tables}["line_hinges"]
-    assert t.passed, t.different
+def test_every_position_on_an_edge_is_read(result):
+    """Line hinge L5 and 14 line loads are entered from the edge's end, 27 line loads in m: all compared."""
+    for part in ("line_hinges", "edge_loads"):
+        t = {t.part: t for t in result.tables}[part]
+        assert not any("extent" in note for note in t.not_read_by_llsm), (part, t.not_read_by_llsm)

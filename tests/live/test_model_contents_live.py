@@ -80,7 +80,24 @@ def test_the_varied_fields_read_back_as_written():
     ll = m.free_line_loads[0]
     assert (ll.direction, ll.distribution, ll.values) == ("X", "trapezoidal", (-111, -222))
     absolute = read_contents(need(FIXTURES / "variation2_fixture.esa"))
-    assert all(item.extent is None for item in (*absolute.edge_loads, *absolute.line_hinges))
+    lf3 = next(x for x in absolute.edge_loads if x.name == "LLSM-LF3")
+    lh3 = next(x for x in absolute.line_hinges if x.name == "LLSM-LH3")
+    assert (lf3.extent, lf3.extent_m, lf3.origin) == (None, (0.5, 2.5), "end")
+    assert (lh3.extent, lh3.extent_m, lh3.origin) == (None, (1.0, 3.0), "end")
+
+
+def test_positions_from_the_end_and_in_metres_read_back_as_written():
+    """phase0/reader/variation3_fixture.py: relative from the end 0.2..0.7 is 0.3..0.8 from the start; metres from
+    the start and from the end as written."""
+    m = read_contents(need(FIXTURES / "variation3_fixture.esa"))
+    hinges = {h.name: h for h in m.line_hinges}
+    loads = {e.name: e for e in m.edge_loads}
+    for item in (hinges["LLSM-LH4"], loads["LLSM-LF4"]):
+        assert item.extent == pytest.approx((0.3, 0.8)) and item.origin == "end" and item.extent_m is None
+    assert (hinges["LLSM-LH5"].extent_m, hinges["LLSM-LH5"].origin) == ((0.6, 2.2), "begin")
+    assert (hinges["LLSM-LH6"].extent_m, hinges["LLSM-LH6"].origin) == ((1.0, 3.0), "end")
+    assert (loads["LLSM-LF5"].extent_m, loads["LLSM-LF5"].origin) == ((0.4, 1.9), "begin")
+    assert (loads["LLSM-LF6"].extent_m, loads["LLSM-LF6"].origin) == ((0.5, 2.5), "end")
 
 
 def test_the_bridge_model_reads_whole():
@@ -95,6 +112,9 @@ def test_the_bridge_model_reads_whole():
     assert len(engineer) == 34 and all(c.entries for c in m.combinations)
     freq = next(c for c in m.combinations if c.name == "BGT-freq gr2")
     assert {e.case: e.factor for e in freq.entries}["BG06-1"] == pytest.approx(0.8)
+    l5 = next(h for h in m.line_hinges if h.name == "L5")
+    assert l5.extent == pytest.approx((0.52, 1.0)) and l5.origin == "end"  # SCIA: 0..0.48 from the end
+    assert all(e.extent is not None or e.extent_m is not None for e in m.edge_loads)
 
 
 @pytest.mark.parametrize("path", [LBG, HOUTMAN])

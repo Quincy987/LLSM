@@ -199,6 +199,44 @@ def test_a_line_hinge_measured_from_the_end_is_turned_around(tmp_path):
     assert not t.passed and "x1: report 0.52" in t.different[0]
 
 
+def write_hinge_table(path, coordinate: str, origin: str, x1: str, x2: str) -> None:
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    y = heading(page, 30, "4.6. Scharnieren op 2D-elementranden")
+    table(page, y, (30, 50, 25, 35, 50, 35, 45, 35), [
+        ["Naam"], ["2D-element"], ["Rand"], ["ux", "uy", "uz"], ["Stijf - ux", "[MN/m2]", "Stijf - uy", "[MN/m2]",
+                                                                 "Stijf - uz", "[MN/m2]"],
+        ["phix", "phiy", "phiz"], ["Coör", "Oors"], ["Pos x1", "Pos x2"]], [
+        [["L7"], ["Dek"], ["2"], ["Vast"], [], ["Vrij"], [coordinate], [x1]],
+        [[], [], [], ["Vast"], [], [], [origin], [x2]],
+        [[], [], [], ["Vast"], [], [], [], []],
+    ])
+    doc.save(str(path))
+    doc.close()
+
+
+RIGID3 = (ec.Freedom("ux", "rigid", None), ec.Freedom("uy", "rigid", None), ec.Freedom("uz", "rigid", None),
+          ec.Freedom("fix", "free", None))
+
+
+def test_a_position_in_metres_and_its_origin_are_compared(tmp_path):
+    write_hinge_table(tmp_path / "h.pdf", "Abso", "Vanaf einde", "0,600", "2,700")
+    m = contents()
+    m.line_hinges = [ec.LineHinge("L7", "Dek", 2, RIGID3, None, origin="end", extent_m=(0.6, 2.7))]
+    t = compare(m, read_report(tmp_path / "h.pdf"), ["line_hinges"]).tables[0]
+    assert t.passed, t.different
+    assert t.values_compared == 9  # 2D member, edge, 4 freedoms, origin, x1, x2
+    m.line_hinges = [ec.LineHinge("L7", "Dek", 2, RIGID3, None, origin="begin", extent_m=(0.6, 2.7))]
+    t = compare(m, read_report(tmp_path / "h.pdf"), ["line_hinges"]).tables[0]
+    assert not t.passed and "origin: report 'end', LLSM 'begin'" in t.different[0]
+    m.line_hinges = [ec.LineHinge("L7", "Dek", 2, RIGID3, None, origin="end", extent_m=(0.6, 2.75))]
+    t = compare(m, read_report(tmp_path / "h.pdf"), ["line_hinges"]).tables[0]
+    assert not t.passed and "x2: report 2.7 m, LLSM 2.75 m" in t.different[0]
+    m.line_hinges = [ec.LineHinge("L7", "Dek", 2, RIGID3, (0.1, 0.45), origin="end")]
+    t = compare(m, read_report(tmp_path / "h.pdf"), ["line_hinges"]).tables[0]
+    assert not t.passed and "coordinate definition: report absolute, LLSM relative" in t.different[0]
+
+
 def write_plate_loads(path, value: str = "-2,40", with_value_column: bool = True) -> None:
     doc = pymupdf.open()
     page = doc.new_page(width=595, height=842)

@@ -176,6 +176,19 @@ def _groups(contents: ec.ModelContents) -> list[dict]:
             for n, rel, load in contents.groups]
 
 
+def _edge_position(item) -> dict:
+    """Where a line hinge or line load sits along its edge: relative from the edge's start (said when it was
+    entered from the end), or in m from the start or the end as entered (the edge's length is not read)."""
+    if item.extent is not None:
+        out: dict = {"extent": [_round(x) for x in item.extent]}
+        if item.origin == "end":
+            out["entered_from"] = "end (turned around: extent is from the start)"
+        return out
+    if item.extent_m is not None:
+        return {"extent_m": [_round(x) for x in item.extent_m], "measured_from": item.origin}
+    return {"extent": "not read"}
+
+
 def _line_value(distribution: str, values: tuple[float, float]):
     """kN/m: one number for a uniform load, start and end for a trapezoidal one."""
     if distribution == "trapezoidal":
@@ -335,7 +348,7 @@ def supports(path: Path, contents: ec.ModelContents, name: str | None = None) ->
                    "freedoms": _freedoms(h.freedoms, per_metre=True)}
             if not h.internal_edge:
                 row["edge"] = h.edge
-            row["extent"] = list(h.extent) if h.extent else "not read (absolute or from the end)"
+            row.update(_edge_position(h))
             rows.append(row)
     out["rows"], out["left_out"] = rows[:MAX_ROWS], max(0, len(rows) - MAX_ROWS) or None
     per_member: dict[str, list] = {}
@@ -390,8 +403,8 @@ def _load_rows(contents: ec.ModelContents, chosen: set[str]) -> list[dict]:
                    "value_kN_m": _line_value(e.distribution, e.values)}
             if not e.internal_edge:
                 row["edge"] = e.edge
-            if e.extent != (0.0, 1.0):
-                row["extent"] = list(e.extent) if e.extent else "not read (absolute or from the end)"
+            if e.extent != (0.0, 1.0):  # along the whole edge: nothing to say
+                row.update(_edge_position(e))
             rows.append(row)
     for line in contents.free_line_loads:
         if line.case in chosen:

@@ -119,18 +119,26 @@ def hinge_body(member_id, position, freedoms):
     return bytes(body)
 
 
-def edge_head(body, edge_index, guid, target_id, extent=None):
+def edge_head(body, edge_index, guid, target_id, extent=None, origin=1, metres=None):
+    """A position along the edge as SCIA stores it (phase0/reader/variation3_fixture.py): relative at 137/163,
+    absolute in m at 149/175, coordinate definition at 99 and 131, origin +1/-1 at 103."""
     struct.pack_into("<HH", body, 45, edge_index, edge_index)
     ref_at(body, 200, guid, target_id)
+    if extent or metres:
+        struct.pack_into("<i", body, 103, origin)
     if extent:
         body[99] = body[131] = 1
         struct.pack_into("<d", body, 137, extent[0])
         struct.pack_into("<d", body, 163, extent[1])
+    if metres:
+        body[99] = body[131] = 0
+        struct.pack_into("<d", body, 149, metres[0])
+        struct.pack_into("<d", body, 175, metres[1])
 
 
-def line_hinge_body(plate_id, edge_index, freedoms, extent=(0.0, 1.0)):
+def line_hinge_body(plate_id, edge_index, freedoms, extent=(0.0, 1.0), origin=1, metres=None):
     body = bytearray(358)
-    edge_head(body, edge_index, ec.PLATE_GUID, plate_id, extent)
+    edge_head(body, edge_index, ec.PLATE_GUID, plate_id, extent, origin, metres)
     freedoms_at(body, 234, 20, freedoms, type_at=4, stiffness_at=8, mark=struct.pack("<I", 0x80000002))
     return bytes(body)
 
@@ -145,9 +153,10 @@ def plate_load_body(case_id, plate_id, direction, value, system=0):
     return bytes(body)
 
 
-def edge_load_body(case_id, target_id, edge_index, direction, p1, p2, distribution=0, internal=False, extent=(0.0, 1.0)):
+def edge_load_body(case_id, target_id, edge_index, direction, p1, p2, distribution=0, internal=False, extent=(0.0, 1.0),
+                   origin=1, metres=None):
     body = bytearray(364)
-    edge_head(body, edge_index, ec.INTERNAL_EDGE_GUID if internal else ec.PLATE_GUID, target_id, extent)
+    edge_head(body, edge_index, ec.INTERNAL_EDGE_GUID if internal else ec.PLATE_GUID, target_id, extent, origin, metres)
     ref_at(body, 229, CASE_GUID, case_id)
     struct.pack_into("<I", body, 262, direction)
     struct.pack_into("<d", body, 274, p1)
@@ -318,6 +327,39 @@ def test_an_extent_outside_the_measured_case_is_not_read(tmp_path):
     assert m.line_hinges[0].extent is None and m.line_hinges[0].edge == 1
 
 
+def hinges_at(tmp_path, *bodies):
+    extra = [table(ec.LINE_HINGES, [obj(i + 1, f"LH{i + 1}", b) for i, b in enumerate(bodies)])]
+    return ec.read_contents(model(tmp_path, extra=extra, counts_override={ec.LINE_HINGES: len(bodies)})).line_hinges
+
+
+def test_a_position_entered_from_the_end_is_turned_around(tmp_path):
+    """Bridge N01's L5: SCIA prints 0..0.48 from the end, i.e. 0.52..1 from the start (it was read as 0..0.48)."""
+    h = hinges_at(tmp_path, line_hinge_body(1, 0, [RIGID] * 4, extent=(0.0, 0.48), origin=-1))[0]
+    assert h.extent == pytest.approx((0.52, 1.0)) and h.origin == "end" and h.extent_m is None
+    h = hinges_at(tmp_path, line_hinge_body(1, 0, [RIGID] * 4, extent=(0.2, 0.7), origin=1))[0]
+    assert h.extent == (0.2, 0.7) and h.origin == "begin"
+
+
+def test_a_position_in_metres_is_read_with_its_origin(tmp_path):
+    start, end = hinges_at(tmp_path, line_hinge_body(1, 0, [RIGID] * 4, extent=None, metres=(0.6, 2.2), origin=1),
+                           line_hinge_body(1, 1, [RIGID] * 4, extent=None, metres=(1.0, 3.0), origin=-1))
+    assert (start.extent, start.extent_m, start.origin) == (None, (0.6, 2.2), "begin")
+    assert (end.extent, end.extent_m, end.origin) == (None, (1.0, 3.0), "end")
+
+
+@pytest.mark.parametrize("damage", ["flags disagree", "unknown origin", "reversed"])
+def test_a_position_that_does_not_read_as_measured_is_not_read(tmp_path, damage):
+    body = bytearray(line_hinge_body(1, 0, [RIGID] * 4, extent=(0.2, 0.7)))
+    if damage == "flags disagree":
+        body[131] = 0
+    elif damage == "unknown origin":
+        struct.pack_into("<i", body, 103, 0)
+    else:
+        struct.pack_into("<d", body, 137, 0.9)
+    h = hinges_at(tmp_path, bytes(body))[0]
+    assert h.extent is None and h.extent_m is None
+
+
 # --- loads ----------------------------------------------------------------------------------------
 
 def test_loads_on_plates_edges_internal_edges_and_free_lines(tmp_path):
@@ -395,6 +437,24 @@ def test_supports_answer_has_units(tmp_path):
     extra = [table(ec.POINT_SUPPORTS, [obj(1, "Sn1", point_support_body(5, [FREE, FREE, (FLEX, 2e8), FREE, FREE, FREE]))])]
     answer = overview.model_contents(model(tmp_path, extra=extra), "supports", name="Sn1")
     assert answer["rows"][0]["freedoms"]["Z"] == "200.0 MN/m"
+
+
+def test_the_answers_say_where_along_the_edge_as_entered(tmp_path):
+    overview.forget()
+    extra = [
+        table(ec.LINE_HINGES, [obj(1, "L5", line_hinge_body(1, 0, [RIGID] * 4, extent=(0.0, 0.48), origin=-1)),
+                               obj(2, "L7", line_hinge_body(1, 1, [RIGID] * 4, extent=None, metres=(0.6, 2.7), origin=-1))]),
+        table(ec.EDGE_LOADS, [obj(1, "Stootplaat", edge_load_body(1, 1, 1, 2, -29400.0, -29400.0, extent=None,
+                                                                   metres=(0.6, 2.7), origin=-1)),
+                              obj(2, "heel", edge_load_body(1, 1, 2, 2, -1000.0, -1000.0, extent=(0.0, 1.0), origin=-1))]),
+    ]
+    path = model(tmp_path, extra=extra, counts_override={ec.LINE_HINGES: 2, ec.EDGE_LOADS: 2})
+    rows = {r["line_hinge"]: r for r in overview.model_contents(path, "supports", name="L*")["rows"] if "line_hinge" in r}
+    assert rows["L5"]["extent"] == [0.52, 1.0] and rows["L5"]["entered_from"].startswith("end")
+    assert rows["L7"]["extent_m"] == [0.6, 2.7] and rows["L7"]["measured_from"] == "end" and "extent" not in rows["L7"]
+    loads = {r["load"]: r for r in overview.model_contents(path, "loads", cases="BG1")["rows"]}
+    assert loads["Stootplaat"]["extent_m"] == [0.6, 2.7] and loads["Stootplaat"]["measured_from"] == "end"
+    assert "extent" not in loads["heel"] and "entered_from" not in loads["heel"]  # the whole edge: nothing to say
 
 
 def test_unknown_part_is_refused(tmp_path):
