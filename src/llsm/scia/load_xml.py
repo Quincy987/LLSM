@@ -258,6 +258,84 @@ def build_groups_update(
 """
 
 
+@dataclass(frozen=True)
+class CombinationRow:
+    """A load combination as the XML writes it: its SCIA type (the ``Type`` enum, 0..11) and EVERY entry.
+
+    SCIA replaces a combination's whole "Load cases" list with the rows of the update
+    (docs/verify/combination-edit.md), so an entry left out here is removed from the model.
+    """
+
+    name: str
+    kind: int
+    entries: tuple[tuple[str, float], ...]  # (load case name, coefficient)
+
+
+def factor_text(value: float) -> str:
+    """A coefficient written so that it reads back as the same double: the shortest text that round-trips,
+    never an exponent. ``number`` rounds to nine decimals, which would change a factor such as 1/3."""
+    value = float(value)
+    text = repr(value)
+    if "e" in text or "E" in text:
+        text = f"{value:.20f}".rstrip("0").rstrip(".")
+        if float(text) != value:
+            raise ValueError(f"coefficient {value!r} cannot be written without an exponent")
+    return "0" if text in ("-0.0", "0.0", "-0") else text.removesuffix(".0") if text.endswith(".0") else text
+
+
+def _combination_object(object_id: int, combination: CombinationRow, first_case_ref: int = _UNLISTED_ID) -> str:
+    """One combination with its type and every case row; cases are referred to by name (an id not in the document)."""
+    rows = "\n".join(
+        f'               <row id="{r}">{_value(0, case)}<p1 v="{factor_text(factor)}"/>'
+        f'{_ref(2, first_case_ref + r, case)}</row>'
+        for r, (case, factor) in enumerate(combination.entries)
+    )
+    return _object(object_id, combination.name, [_value(0, combination.name), _value(1, combination.kind), f"""<p2 t="">
+             <h>
+               <h0 t="Name"/>
+               <h1 t="Coeff."/>
+               <h2 t="Load case ID"/>
+             </h>
+{rows}
+           </p2>"""])
+
+
+def _class_object(object_id: int, name: str, members: list[tuple[int, str]]) -> str:
+    """A result class holding combinations, each referred to by (id, name)."""
+    rows = "\n".join(
+        f'             <row id="{r}">{_ref(0, member_id, member)}{_value(2, 1001)}{_value(3, 1)}{_value(4, 1)}</row>'
+        for r, (member_id, member) in enumerate(members)
+    )
+    return _object(object_id, name, [_value(0, name), f"""<p1 t="">
+             <h>
+               <h0 t="Load combi ID"/>
+               <h1 t="Nonlinear combi ID"/>
+               <h2 t="Case_Type"/>
+               <h3 t="Case_Model"/>
+               <h4 t="Case_tUS"/>
+             </h>
+{rows}
+           </p1>"""])
+
+
+def _document(parts: list[str], def_name: str) -> str:
+    body = "\n".join(parts)
+    return f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<project xmlns="http://www.scia.cz">
+   <def uri={quoteattr(def_name)}/>
+{body}
+</project>
+"""
+
+
+def _combinations_table(objects: list[str]) -> str:
+    return _table(_COMBINATIONS, "Combinations", ["Name", "Type", "Load cases"], objects)
+
+
+def _classes_table(objects: list[str]) -> str:
+    return _table(_RESULT_CLASSES, "Result classes", ["Name", "Case"], objects)
+
+
 def build_case_classes_update(cases: list[str], def_name: str = RESULT_CLASSES_DEF_FILE.name) -> str:
     """One linear combination (coefficient 1) and one result class per existing load case.
 
@@ -272,34 +350,36 @@ def build_case_classes_update(cases: list[str], def_name: str = RESULT_CLASSES_D
     combinations, classes = [], []
     for i, case in enumerate(cases):
         combo_id = _FIRST_NEW_ID + i
-        rows = (
-            f'               <row id="0">{_value(0, case)}{_value(1, 1.0)}{_ref(2, _UNLISTED_ID + i, case)}</row>'
-        )
-        combinations.append(_object(combo_id, case, [_value(0, case), _value(1, LINEAR_SLS), f"""<p2 t="">
-             <h>
-               <h0 t="Name"/>
-               <h1 t="Coeff."/>
-               <h2 t="Load case ID"/>
-             </h>
-{rows}
-           </p2>"""]))
-        classes.append(_object(_FIRST_NEW_ID + i, case, [_value(0, case), f"""<p1 t="">
-             <h>
-               <h0 t="Load combi ID"/>
-               <h1 t="Nonlinear combi ID"/>
-               <h2 t="Case_Type"/>
-               <h3 t="Case_Model"/>
-               <h4 t="Case_tUS"/>
-             </h>
-             <row id="0">{_ref(0, combo_id, case)}{_value(2, 1001)}{_value(3, 1)}{_value(4, 1)}</row>
-           </p1>"""]))
-    body = "\n".join([
-        _table(_COMBINATIONS, "Combinations", ["Name", "Type", "Load cases"], combinations),
-        _table(_RESULT_CLASSES, "Result classes", ["Name", "Case"], classes),
-    ])
-    return f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<project xmlns="http://www.scia.cz">
-   <def uri={quoteattr(def_name)}/>
-{body}
-</project>
-"""
+        combinations.append(_combination_object(combo_id, CombinationRow(case, LINEAR_SLS, ((case, 1.0),)),
+                                                first_case_ref=_UNLISTED_ID + i))
+        classes.append(_class_object(_FIRST_NEW_ID + i, case, [(combo_id, case)]))
+    return _document([_combinations_table(combinations), _classes_table(classes)], def_name)
+
+
+def build_combinations_update(combinations: list[CombinationRow], classes: dict[str, list[str]] | None = None,
+                              def_name: str = RESULT_CLASSES_DEF_FILE.name) -> str:
+    """Combinations written whole, keyed by name: a name that exists in the model is that combination, its
+    type and its full list of cases replaced (docs/verify/combination-edit.md). ``classes``: result classes to
+    write as well, by name, each with the names of the combinations it holds."""
+    if not combinations:
+        raise ValueError("at least one combination")
+    names = [c.name for c in combinations]
+    if len(set(names)) != len(names):
+        raise ValueError("combination names must be unique")
+    for c in combinations:
+        if not c.entries:
+            raise ValueError(f"combination {c.name} needs at least one load case")
+        cases = [case for case, _ in c.entries]
+        if len(set(cases)) != len(cases):
+            raise ValueError(f"combination {c.name} names a load case twice")
+        if not 0 <= int(c.kind) <= 11:
+            raise ValueError(f"combination {c.name}: type {c.kind} is not one of SCIA's 0..11")
+    ids = {c.name: _FIRST_NEW_ID + i for i, c in enumerate(combinations)}
+    parts = [_combinations_table([_combination_object(ids[c.name], c) for c in combinations])]
+    if classes:
+        objects = []
+        for i, (name, members) in enumerate(classes.items()):
+            refs = [(ids.get(m, _UNLISTED_ID + 500 + i * 100 + j), m) for j, m in enumerate(members)]
+            objects.append(_class_object(_FIRST_NEW_ID + 500 + i, name, refs))
+        parts.append(_classes_table(objects))
+    return _document(parts, def_name)

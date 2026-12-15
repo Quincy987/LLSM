@@ -110,7 +110,7 @@ def select_cases(spec: str | list[str] | None, names: list[str]) -> tuple[list[s
     return chosen, unknown
 
 
-def _name_match(pattern: str | None, name: str, exact: bool = False) -> bool:
+def name_match(pattern: str | None, name: str, exact: bool = False) -> bool:
     """A glob, or part of the name; ``exact`` when the pattern is one of the names itself (then 'S1' is S1,
     not also S12)."""
     if not pattern:
@@ -121,11 +121,11 @@ def _name_match(pattern: str | None, name: str, exact: bool = False) -> bool:
     return name.lower() == p if exact else p in name.lower()
 
 
-def _is_a_name(pattern: str | None, names) -> bool:
+def is_a_name(pattern: str | None, names) -> bool:
     return bool(pattern) and any(n and n.lower() == pattern.lower().strip() for n in names)
 
 
-def _kind_match(kind: str | None, combination: ec.Combination) -> bool:
+def kind_match(kind: str | None, combination: ec.Combination) -> bool:
     if not kind:
         return True
     k = kind.lower().strip()
@@ -248,8 +248,8 @@ def combinations(path: Path, contents: ec.ModelContents, name: str | None = None
         return _no_case_matches(out, cases, unknown, case_names)
     if unknown:
         out["unknown_cases"] = unknown
-    exact = _is_a_name(name, (c.name for c in contents.combinations))
-    selected = [c for c in contents.combinations if _name_match(name, c.name, exact) and _kind_match(kind, c)]
+    exact = is_a_name(name, (c.name for c in contents.combinations))
+    selected = [c for c in contents.combinations if name_match(name, c.name, exact) and kind_match(kind, c)]
     matches = [c for c in selected if include_generated or c.parent is None]
     if not matches:
         out["ok"] = False
@@ -302,9 +302,9 @@ def combinations(path: Path, contents: ec.ModelContents, name: str | None = None
 def result_classes(path: Path, contents: ec.ModelContents, name: str | None = None) -> dict:
     out = _base(path, contents)
     out.update(_table_notes(contents, (ec.CLASSES,)))
-    exact = _is_a_name(name, (r.name for r in contents.result_classes))
+    exact = is_a_name(name, (r.name for r in contents.result_classes))
     out["rows"] = [{"result_class": r.name, "combinations": list(r.members) if r.members is not None else None}
-                   for r in contents.result_classes if _name_match(name, r.name, exact)]
+                   for r in contents.result_classes if name_match(name, r.name, exact)]
     return out
 
 
@@ -317,10 +317,10 @@ def supports(path: Path, contents: ec.ModelContents, name: str | None = None) ->
     known += [h.name for h in contents.hinges] + [h.member for h in contents.hinges]
     known += [h.name for h in contents.line_hinges] + [h.plate for h in contents.line_hinges]
     known += [m.name for m in contents.members] + [s.name for s in contents.line_supports]
-    exact = _is_a_name(name, known)
+    exact = is_a_name(name, known)
 
     def match(*names: str | None) -> bool:
-        return any(_name_match(name, n or "", exact) for n in names)
+        return any(name_match(name, n or "", exact) for n in names)
 
     for s in contents.point_supports:
         if match(s.name, s.node):
