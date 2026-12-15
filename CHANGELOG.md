@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## v0.3.27 — Combination factors changed from the chat (2026-12-15)
+
 ### Added
 - **Factoren in je eigen combinaties aanpassen, vanuit de chat.** "Zet BG06-1 t/m BG06-18 op 0,7 in alle BGT-frequente combinaties" geeft eerst een overzicht per combinatie (oud → nieuw), zegt het als de factoren nu verschillen (bijvoorbeeld 0,8 in de basis en 0,64 in situatie 1/2) en vraagt één keer. Na je akkoord komt de wijziging in een nieuw bestand naast het model (`<model>_llsm-NN.esa`); het origineel blijft ongewijzigd. LLSM leest het nieuwe bestand terug en meldt alleen succes als elke gewijzigde factor klopt en verder niets in het model veranderd is. Alleen omhullende en lineaire combinaties; normcombinaties (EN-...) worden geweigerd, omdat SCIA daar zelf de factoren bepaalt. SCIA's eigen kopieën (`<naam>.1`) passen zich vanzelf aan. Gemeten op een kopie van brug N01 (770 MB): 108 factoren in 101 s, opgeslagen resultaten en rapporten blijven staan; reken daarna wel opnieuw in SCIA. Doorgerekend volgt SCIA de nieuwe factoren: bij een lineaire combinatie exact de som van factor × belastinggeval. Ook zonder chat: `llsm combinations <model> --cases ... --factor ... [--name ...] [--write]`. docs/verify/combination-edit.md
 
