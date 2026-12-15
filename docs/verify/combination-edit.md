@@ -141,6 +141,8 @@ bridge copy's folder, `LLSM_HOME` at an empty folder), Geert's question and one 
 - The SHA-256 of the bridge copy and of the original local copy is unchanged.
 - No SCIA, ESA_XML or tool server was left running.
 
+**Again with the final code (after the review, commit d72735a):** the same two messages gave the same preview (18 s) and a new `model_ontwerpwijzigingv3_llsm-03.esa` (31 s), reported as 108 of 108 factors, SCIA's 6 copies rebuilt, nothing else changed. Read apart from the tool: 216 factors at 0.7 (combinations and copies), 3088 other entries unchanged, result classes, supports and loads the same; both bridge files' SHA-256 unchanged; nothing left running, no error in the server's log.
+
 A first run gave the same preview and the same result, but said SCIA's copies had **not** been checked: the
 result did not mention them, so the chat hedged. The apply result now names the copies it read back
 (`copies_read_back`, `checked`). Run 2 above is with that change. Screenshots:
