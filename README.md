@@ -10,13 +10,14 @@ Inspired by VibeModel (the Revit equivalent, internal).
 
 Every release and what it changed: [`CHANGELOG.md`](CHANGELOG.md).
 
-- ✅ **Build a model from a chat** (chat → ADM model → SCIA with a mesh): chat panel, CLI and an MCP server (32 tools in the panel, 33 in the legacy stdio flow), Claude Code / API / OpenAI / Gemini / local backends. Every backend uses the same server, so the same tools and instructions. [`docs/06-phase0-results.md`](docs/06-phase0-results.md)
+- ✅ **Build a model from a chat** (chat → ADM model → SCIA with a mesh): chat panel, CLI and an MCP server (38 tools in the panel, 39 in the legacy stdio flow), Claude Code / API / OpenAI / Gemini / local backends. Every backend uses the same server, so the same tools and instructions. [`docs/06-phase0-results.md`](docs/06-phase0-results.md)
 - ✅ **Calculate a chat-built model and read the forces back**: pushed into a copy of LLSM's start model (`llsm start-model <template.esa>`, once per computer), a saved copy is calculated by SCIA's batch program while SCIA stays open; about 30 s for a small model, 150 s for 200 members with 10 load cases. Materials take their stiffness and weight from SCIA's library by grade (C30/37, S235); a beam on a pin and rollers is held against twisting by LLSM, a real mechanism is refused. Forces and deflections per member at its ends and extremes. [`docs/verify/calc-run.md`](docs/verify/calc-run.md)
 - ✅ **Beddings on a saved model** (v0.3.6): soil layers onto the piles, a checked new file next to the model. [`docs/verify/phase1-bedding.md`](docs/verify/phase1-bedding.md)
 - ✅ **Pilot readiness** (v0.3.7): LLSM only manages the SCIA it started, `install.cmd`, `llsm diagnose`. [`docs/verify/phase2-pilot.md`](docs/verify/phase2-pilot.md)
 - ✅ **Moving load on a saved model** (v0.3.11): one load case per vehicle position along a road. [`docs/verify/phase3-moving-load.md`](docs/verify/phase3-moving-load.md)
 - ✅ **Results report of a saved model** (v0.3.12): SCIA's own engineering report as PDF, checked for results. [`docs/verify/report.md`](docs/verify/report.md)
 - ✅ **What is in a saved model** (v0.3.22): combinations with their factor per load case, result classes, point supports, hinges, line hinges, line supports along piles and the loads per case, read from the file without SCIA. [`docs/verify/model-contents.md`](docs/verify/model-contents.md)
+- ✅ **Move a saved model** with its supports and loads by a vector in m: a checked new file next to the model; a model holding objects LLSM cannot move is refused, named. [`docs/verify/model-move.md`](docs/verify/model-move.md)
 - ✅ **Traffic by the toetsmodel's rules** (v0.3.13, v0.3.14): LM1 per notional lane at the plaatbruggen toetsmodel's positions, from a plain request that names the file. [`docs/verify/phase4-traffic-rules.md`](docs/verify/phase4-traffic-rules.md)
 - ✅ **Model builder fixes** (v0.3.15): a load case takes its action type from its group, duplicate names are refused. [`docs/verify/builder-rules.md`](docs/verify/builder-rules.md)
 - ✅ **Locally hosted models** (v0.3.19, v0.3.23): a local server's models are listed under Switch Model, a local chat has the same SCIA tools as Claude Code (it can edit the model it built and work on saved models), and a 35B model builds simple beam models; 7B models do not. [`docs/verify/local-models.md`](docs/verify/local-models.md), [`docs/verify/tool-parity.md`](docs/verify/tool-parity.md)
@@ -174,7 +175,20 @@ Ask what a saved model holds: its combinations and the factor of each load case 
 .venv\Scripts\llsm contents brug.esa --part loads --cases BG13
 ```
 
-Combinations SCIA makes itself (copies named `<name>.1`, the expansion of EN code combinations) are left out unless `--include-generated`. What is not read is said: point moments by name only, the loads SCIA generates as a count, a position along an edge given absolute or from its end as "not read". Saved by SCIA 19.1 or 24.0; another version gives names and counts. A model of several hundred MB takes about half a minute. Details: `docs/verify/model-contents.md`.
+Combinations SCIA makes itself (copies named `<name>.1`, the expansion of EN code combinations) are left out unless `--include-generated`. What is not read is said: point moments by name only, the loads SCIA generates as a count. A position along a plate edge entered from its end is turned around to the start; one given absolute is in metres from the start or end it was measured from. Saved by SCIA 19.1 or 24.0; another version gives names and counts. A model of several hundred MB takes about half a minute. Details: `docs/verify/model-contents.md`.
+
+---
+
+## Move an existing model
+
+Move a whole saved model by a vector in metres: nodes, members, plates, supports, hinges and the loads on them, and free surface loads. In the chat: "Kun je het model inclusief alle belastingen en opleggingen 2 meter verschuiven in positieve z-richting?". Without a chat:
+
+```powershell
+.venv\Scripts\llsm move brugdek.esa --dz 2
+.venv\Scripts\llsm move brugdek.esa --dz 2 --write
+```
+
+The first shows what moves, what follows the nodes and the extent before and after; `--write` writes a new `<model>_llsm-NN.esa` with SCIA's batch tool (SCIA closed) and reads it back: every node and free load shifted by the vector, nothing else changed. A model holding any kind of object LLSM cannot move or cannot prove to follow the nodes (free point or line loads, loads on members, openings, rigid arms, sections on plates, ...) is refused with the kinds and counts named. Stored results describe the old place: calculate again. Details: `docs/verify/model-move.md`.
 
 ---
 
@@ -267,7 +281,7 @@ LLSM/
 
 What was tested, and how, per phase: [`docs/verify/`](docs/verify/) (route spike, beddings, pilot, moving load, traffic rules, report, builder rules, chat formatting).
 
-## Current tool surface (35 tools; 36 with `close_scia` in the legacy stdio flow)
+## Current tool surface (38 tools; 39 with `close_scia` in the legacy stdio flow)
 
 One list, defined once in `src/llsm/server_tools/` and offered by the MCP server to every backend: Claude Code, the Anthropic API, OpenAI, Gemini and local models.
 
@@ -284,6 +298,7 @@ One list, defined once in `src/llsm/server_tools/` and offered by the MCP server
 - **Results report of a saved model**: `report_preview`, `report_write`, `report_status`
 - **What is in a saved model**: `model_contents` (read-only)
 - **Factors in the engineer's combinations of a saved model**: `combination_factors_preview`, `combination_factors_apply`, `combination_factors_status` (Envelope and Linear combinations; a new `<model>_llsm-NN.esa`, read back; also `llsm combinations`)
+- **Move a saved model**: `model_move_preview`, `model_move_apply`, `model_move_status` (nodes and free surface loads moved, the rest follows the nodes; a new `<model>_llsm-NN.esa`, read back; also `llsm move`)
 
 Names are unique per model: an `add_*` with a name that already exists is refused and adds nothing.
 

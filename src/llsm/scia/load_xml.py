@@ -7,10 +7,12 @@ in the model is overwritten (S7), so callers must check for collisions first.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
+from decimal import Decimal
 from xml.sax.saxutils import quoteattr
 
-from .esa_xml import LOADS_DEF_FILE, RESULT_CLASSES_DEF_FILE
+from .esa_xml import LOADS_DEF_FILE, MOVE_DEF_FILE, RESULT_CLASSES_DEF_FILE
 
 RELATION = {"standard": 0, "exclusive": 1, "together": 2}
 VARIABLE = 1  # load group "Load" and load case "Action type": 0 permanent, 1 variable
@@ -22,6 +24,7 @@ _BEAM = ("{ECB5D684-7357-11D4-9F6C-00104BC3B443}", "EP_DSG_Elements.EP_Beam.1")
 _GROUPS = ("{F9D4AA72-49D5-11D4-A3CF-000000000000}", "DataSetScia.EP_LoadGroup.1", "196E8F76-7A40-441C-81DB-6476DAC8BCFF")
 _CASES = ("{0908D21F-481F-11D4-AB84-00C06C452330}", "DataSetScia.EP_LoadCase.1", "CA2AF6CC-B980-4C45-AFE3-85EC125810E8")
 _FREE = ("{E03984FC-B420-4C03-8D2F-72EA2FAB147D}", "DataAddLoad.EP_PointForceFree.1", "9C68624A-8E5C-47BD-A150-2AEC783D8A93")
+_NODES = ("{39A7F468-A0D4-4DFF-8E5C-5843E1807D13}", "EP_DSG_Elements.EP_StructNode.1", "B1A479D4-C299-4862-8A70-3BA1B0C684B0")
 _SURFACE = ("{3E5FFA16-D1A4-4589-AD5A-4A0FC555E8B8}", "DataAddLoad.EP_SurfaceForceFree.1", "3BA95345-687F-4D1A-8BDB-462EAF38C865")
 _ON_BEAM = ("{BC16B3C2-F464-11D4-94D3-000000000000}", "DataAddLoad.EP_PointForceLine.1", "D7DC5706-2FCC-434E-9E37-8C0D0156F034")
 _COMBINATIONS = ("{C0FBF7E1-4A71-11D4-AB86-00C06C452330}", "DataSetSciaTom.EP_LoadCombi.1", "9F5CF12B-1690-400E-8030-62B13CE4E579")
@@ -85,12 +88,14 @@ class SurfaceForceRow:
     corners: tuple[tuple[float, float, float], ...]
 
 
-def _corners(index: int, corners: tuple[tuple[float, float, float], ...]) -> str:
+def _corners(index: int, corners: tuple[tuple[float, float, float], ...], cell=None) -> str:
+    """A 'Table of geometry'. ``cell(k, value)`` writes a coordinate (default: nine decimals; the move: exact)."""
+    cell = cell or (lambda k, value: _value(k, float(value)))
     rows = "\n".join(
         f"""             <row id="{i}">
-               {_value(0, float(x))}
-               {_value(1, float(y))}
-               {_value(2, float(z))}
+               {cell(0, x)}
+               {cell(1, y)}
+               {cell(2, z)}
                <p3 v="Line"/>
              </row>"""
         for i, (x, y, z) in enumerate(corners)
@@ -275,14 +280,14 @@ def factor_text(value: float) -> str:
     """A coefficient written so that it reads back as the same double: the shortest text that round-trips,
     never an exponent. ``number`` rounds to nine decimals, which would change a factor such as 1/3."""
     value = float(value)
-    text = repr(value)
-    if "e" in text.lower():
-        text = f"{value:.20f}".rstrip("0").rstrip(".")
-        if float(text) != value:
-            raise ValueError(f"coefficient {value!r} cannot be written without an exponent")
-    if float(text) == 0:
-        return "0"
-    return text.removesuffix(".0")
+    return "0" if value == 0 else _plain(value)
+
+
+def _plain(value: float) -> str:
+    """The shortest digits that read back as the same double, without an exponent (SCIA's XML takes none)."""
+    if not math.isfinite(value):
+        raise ValueError(f"{value!r} is not a number SCIA can store")
+    return format(Decimal(repr(value)), "f").removesuffix(".0")
 
 
 def _reference_ids(names: list[str], first: int, limit: int = _FIRST_NEW_ID) -> dict[str, int]:
@@ -399,4 +404,63 @@ def build_combinations_update(combinations: list[CombinationRow], classes: dict[
         objects = [_class_object(_FIRST_NEW_ID + len(combinations) + i, name, [(refs[m], m) for m in members])
                    for i, (name, members) in enumerate(classes.items())]
         parts.append(_classes_table(objects))
+    return _document(parts, def_name)
+
+
+def coordinate_text(value: float) -> str:
+    """A coordinate in m written so it reads back as the same number (no rounding to nine decimals: a move must
+    shift by exactly the vector). Below 1e-12 m it is 0: arithmetic noise, not a position."""
+    value = float(value)
+    return "0" if abs(value) < 1e-12 else _plain(value)
+
+
+def _exact(index: int, value: float) -> str:
+    return f'<p{index} v="{coordinate_text(value)}"/>'
+
+
+@dataclass(frozen=True)
+class FreeSurfaceRow:
+    """A free surface load written whole: every column up to its geometry, in the definition's order (a gap makes
+    SCIA misread the geometry: "Unknown element 'row'", docs/verify/model-move.md). Values as SCIA stores them:
+    N/m2, enums by number. 'q' is not stored by SCIA; it gets q1."""
+
+    name: str
+    case: str
+    direction: int
+    distribution: int
+    validity: int
+    system: int
+    location: int
+    q1: float
+    q2: float
+    q3: float
+    corners: tuple[tuple[float, float, float], ...]
+
+
+def build_move_update(nodes: list[tuple[str, tuple[float, float, float]]], surfaces: list[FreeSurfaceRow],
+                      def_name: str = MOVE_DEF_FILE.name) -> str:
+    """The nodes at their new place, by name (a node written under its own name is moved, not added), and the free
+    surface loads written whole at their new place, by name."""
+    if not nodes:
+        raise ValueError("at least one node")
+    names = [n for n, _ in nodes]
+    if len(set(names)) != len(names):
+        raise ValueError("node names must be unique")
+    parts = [_table(_NODES, "Nodes", ["Name", "Coord X", "Coord Y", "Coord Z"], [
+        _object(_FIRST_NEW_ID + i, name, [_value(0, name), _exact(1, x), _exact(2, y), _exact(3, z)])
+        for i, (name, (x, y, z)) in enumerate(nodes)])]
+    if surfaces:
+        loads = [s.name for s in surfaces]
+        if len(set(loads)) != len(loads):
+            raise ValueError("free surface load names must be unique")
+        case_ids = _reference_ids([s.case for s in surfaces], _UNLISTED_ID)
+        parts.append(_table(_SURFACE, "Free surface loads", [
+            "Name", "Load case", "Direction", "Type", "Distribution", "q", "q1", "q2", "q3", "Validity", "Select",
+            "System", "Location", "Table of geometry"], [
+            _object(_FIRST_NEW_ID + len(nodes) + i, s.name, [
+                _value(0, s.name), _ref(1, case_ids[s.case], s.case), _value(2, s.direction), _value(3, 0),
+                _value(4, s.distribution), f'<p5 v="{factor_text(s.q1)}"/>', f'<p6 v="{factor_text(s.q1)}"/>',
+                f'<p7 v="{factor_text(s.q2)}"/>', f'<p8 v="{factor_text(s.q3)}"/>', _value(9, s.validity),
+                _value(10, 0), _value(11, s.system), _value(12, s.location), _corners(13, s.corners, _exact)])
+            for i, s in enumerate(surfaces)]))
     return _document(parts, def_name)

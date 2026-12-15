@@ -335,6 +335,43 @@ def _pair_unnamed(r: TableResult, rows: list[tuple[str, object]], llsm: list[tup
         r.only_llsm.extend(describe_llsm(case, item) for item in items)
 
 
+@dataclass(frozen=True)
+class _Extent:
+    """An extent along an edge as the report prints it."""
+
+    relative: tuple[Number, Number] | None  # from the edge's start (turned around when printed from the end)
+    metres: tuple[Number, Number] | None  # absolute, in m from the origin, as printed
+    origin: str | None  # "begin" / "end"; None when not printed
+
+
+def _printed_extent(x1: str, x2: str, coordinate: str, origin: str) -> _Extent:
+    where = "end" if _from_end(origin) else ("begin" if _key(origin) else None)
+    a, b = parse_number(x1), parse_number(x2)
+    if a is None or b is None:
+        return _Extent(None, None, where)
+    if _key(coordinate).startswith("rel"):
+        turned = (Number(1 - b.value, b.tolerance), Number(1 - a.value, a.tolerance))
+        return _Extent(turned if where == "end" else (a, b), None, where)
+    if _key(coordinate).startswith("abs"):
+        return _Extent(None, (a, b), where)
+    return _Extent(None, None, where)
+
+
+def _compare_extent(p: "_Pair", printed: _Extent, extent, origin: str | None, extent_m) -> None:
+    """Where along the edge: how it was entered (from the start or the end), and the positions, relative from the
+    start or in m from the origin, as the report prints them."""
+    p.text("origin", printed.origin or "", origin)
+    if printed.relative and extent is not None:
+        p.number("x1", printed.relative[0], extent[0], 1.0, "(relative)")
+        p.number("x2", printed.relative[1], extent[1], 1.0, "(relative)")
+    elif printed.metres and extent_m is not None:
+        p.number("x1", printed.metres[0], extent_m[0], 1.0, "m", field_name="x1 (m)")
+        p.number("x2", printed.metres[1], extent_m[1], 1.0, "m", field_name="x2 (m)")
+    elif (printed.relative and extent_m is not None) or (printed.metres and extent is not None):
+        p._compared(False, "coordinate definition: report " + ("relative" if printed.relative else "absolute")
+                    + ", LLSM " + ("absolute" if extent_m is not None else "relative"))
+
+
 def _relative(x1: str, x2: str, coordinate: str, origin: str) -> tuple[Number, Number] | None:
     """A printed extent as relative positions from the start; None when it is not printed as relative."""
     a, b = parse_number(x1), parse_number(x2)
@@ -613,14 +650,14 @@ def _line_hinges(report: Report, contents: ec.ModelContents, r: TableResult) -> 
         units = [(_si(r, c), c.unit if c else "") for c in stiff]
         return lambda rec: (rec.get(plate), rec.get(edge), [rec.get(c) for c in kinds],
                             [(rec.get(c), *u) for c, u in zip(stiff, units)],
-                            _relative(rec.get(x1), rec.get(x2), rec.get(coord), rec.get(origin)))
+                            _printed_extent(rec.get(x1), rec.get(x2), rec.get(coord), rec.get(origin)))
 
     names, printed = _named(report, "line_hinges", r, columns)
     llsm = _index(r, contents.line_hinges)
     r.report_rows = len(names)
-    internal = not_relative = 0
+    internal = unread = 0
     for n, h, p in _paired(r, names, llsm):
-        plate, edge, kinds, stiff, rel = printed[n]
+        plate, edge, kinds, stiff, where = printed[n]
         p.text("2D member", plate, h.plate)
         if h.internal_edge:
             internal += 1
@@ -630,18 +667,15 @@ def _line_hinges(report: Report, contents: ec.ModelContents, r: TableResult) -> 
         if h.freedoms is not None:
             for f, (text, factor, unit) in zip(h.freedoms[:3], stiff):
                 p.number(f"stiffness {f.direction}", text, f.stiffness, factor, unit or "")
-        if h.extent is None:
-            r.not_read_by_llsm.append(f"{n}: extent along the edge")
-        elif rel is None:
-            not_relative += 1
-        else:
-            p.number("x1", rel[0], h.extent[0], 1.0, "(relative)")
-            p.number("x2", rel[1], h.extent[1], 1.0, "(relative)")
+        if h.extent is None and h.extent_m is None:
+            unread += 1
+        _compare_extent(p, where, h.extent, h.origin, h.extent_m)
     if internal:
         r.not_compared.append(f"edge number of the {internal} line hinges on an internal edge (LLSM names the edge itself)")
-    if not_relative:
-        r.not_compared.append(f"extent: not printed as relative for {not_relative}")
-    r.units = "stiffness MN/m2 (per m of edge); extent relative from the edge's start"
+    if unread:
+        r.not_read_by_llsm.append(f"extent along the edge: not read by LLSM for {unread}")
+    r.units = ("stiffness MN/m2 (per m of edge); extent relative from the edge's start, or in m from the origin "
+               "when entered so")
     r.not_read_by_llsm.append("phiy and phiz of each line hinge")
 
 
@@ -699,7 +733,7 @@ def _edge_loads(report: Report, contents: ec.ModelContents, r: TableResult) -> N
                 # SCIA leaves P2 empty for a uniform load: it is P1 there, and only there.
                 "p2": rec.get(p2) or (rec.get(p1) if uniform else ""),
                 "factor": factor, "unit": p1.unit or "",
-                "extent": _relative(rec.get(x1), rec.get(x2), rec.get(coord), rec.get(origin)),
+                "extent": _printed_extent(rec.get(x1), rec.get(x2), rec.get(coord), rec.get(origin)),
             }))
     llsm = [(el.case or "", el) for el in contents.edge_loads]
     r.report_rows, r.llsm_rows = len(rows), len(llsm)
@@ -713,16 +747,14 @@ def _edge_loads(report: Report, contents: ec.ModelContents, r: TableResult) -> N
         values = el.values or (None, None)
         p.number("P1", item["p1"], values[0], item["factor"], item["unit"], field_name="value")
         p.number("P2", item["p2"], values[1], item["factor"], item["unit"], field_name="value")
-        if el.extent is not None and item["extent"] is not None:
-            p.number("x1", item["extent"][0], el.extent[0], 1.0, "(relative)")
-            p.number("x2", item["extent"][1], el.extent[1], 1.0, "(relative)")
+        _compare_extent(p, item["extent"], el.extent, el.origin, el.extent_m)
 
     _pair_unnamed(r, rows, llsm, compare,
                   lambda case, it: f"{case} on {it['plate'] or '(no 2D member printed)'} edge {it['edge']} "
                                    f"{it['direction']} {it['p1']} {it['unit']}",
                   lambda case, el: f"{case} on {el.plate} edge {el.edge} {el.direction} "
                                    f"{_fmt((el.values or (0, 0))[0] / 1e3)} kN/m ({el.name})")
-    unread = sum(1 for el in contents.edge_loads if el.extent is None)
+    unread = sum(1 for el in contents.edge_loads if el.extent is None and el.extent_m is None)
     if unread:
         r.not_read_by_llsm.append(f"extent along the edge: not read by LLSM for {unread}")
     internal = sum(1 for el in contents.edge_loads if el.internal_edge)
@@ -730,7 +762,7 @@ def _edge_loads(report: Report, contents: ec.ModelContents, r: TableResult) -> N
         r.not_compared.append(f"edge number of the {internal} loads on an internal edge (LLSM names the edge itself)")
     if unprinted_plate:
         r.not_compared.append(f"2D member: the report's table has no such column for {unprinted_plate} loads")
-    r.units = "kN/m; extent relative from the edge's start"
+    r.units = "kN/m; extent relative from the edge's start, or in m from the origin when entered so"
     r.not_read_by_llsm.append("type, location and system of each load")
 
 

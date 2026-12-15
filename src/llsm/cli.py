@@ -61,6 +61,9 @@ def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] == "combinations":
         from llsm.combinations.cli import main as combinations_main
         return combinations_main(sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] == "move":
+        from llsm.move.cli import main as move_main
+        return move_main(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == "start-model":
         return start_model_main(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == "diagnose":

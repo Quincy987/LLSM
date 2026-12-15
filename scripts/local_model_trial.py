@@ -91,6 +91,7 @@ SAVED_MODEL = frozenset({
     "model_contents", "bedding_preview", "bedding_apply", "moving_load_preview", "moving_load_apply",
     "report_preview", "report_write", "report_status",
     "combination_factors_preview", "combination_factors_apply", "combination_factors_status",
+    "model_move_preview", "model_move_apply", "model_move_status",
 })
 REFUSED = {"ok": False, "error": "Saved models are not available in this session."}
 NOT_AVAILABLE = {"ok": False, "error": "This tool is not available in this session."}

@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## v0.3.28 — A whole model moved from the chat (2026-12-15)
+
+### Fixed
+- **Een lijnscharnier of lijnlast op een plaatrand die vanaf het einde van de rand is ingevoerd, staat nu aan de goede kant.** LLSM las niet of een positie vanaf het begin of vanaf het einde van de rand was ingevoerd en nam altijd "vanaf het begin" aan. Op brug N01 lag lijnscharnier L5 daardoor aan de verkeerde kant: LLSM noemde 0 tot 0,48, SCIA 0,52 tot 1. Nu wordt zo'n positie omgerekend naar "vanaf het begin", en het antwoord zegt erbij dat hij vanaf het einde is ingevoerd. Dit lost het bekende probleem van v0.3.26 op. De controle tegen SCIA's eigen rapport van brug N01 slaagt nu op alle 13 tabellen.
+
+### Added
+- **Een heel model verschuiven, met opleggingen en belastingen, vanuit de chat.** "Kun je het model inclusief alle belastingen en opleggingen 2 meter verschuiven in positieve z-richting?" geeft eerst een overzicht: wat LLSM verschuift (knopen en vrije vlakbelastingen), wat vanzelf meegaat (staven, platen, opleggingen, scharnieren, lijnscharnieren, lasten op staven, platen en randen), en de ligging van het model voor en na. Na je akkoord komt het verschoven model in een nieuw bestand naast het origineel (`<model>_llsm-NN.esa`); het origineel blijft ongewijzigd. LLSM leest het nieuwe bestand terug en meldt alleen succes als elke knoop (dezelfde knoop, niet een nieuwe) en elke vrije last precies over de vector verschoven is en verder niets veranderd is. Een model met iets wat LLSM niet kan verschuiven of niet kan aantonen dat het meegaat, wordt geweigerd, met de soorten en aantallen erbij. Brug N01 wordt zo geweigerd: er zitten 14 soorten in die nog niet gemeten zijn (onder meer door SCIA gegenereerde lasten, interne randen van platen, middelingsstroken en snijlijnen van platen). Gemeten op het demodek met opleggingen, scharnieren en vrije lasten van elke soort: na een schuine en een verticale verschuiving geeft de berekening exact dezelfde krachten. Reken daarna opnieuw in SCIA: opgeslagen resultaten horen bij de oude ligging. Ook zonder chat: `llsm move <model> --dz 2 [--write]`. docs/verify/model-move.md
+- **Posities op een plaatrand in meters worden gelezen.** Een lijnlast of lijnscharnier die in meters langs de rand is ingevoerd, gaf "niet gelezen"; nu staan de meters erbij, en vanaf welk eind ze gemeten zijn. Op brug N01 waren dat 27 lijnlasten; alle 27 komen overeen met SCIA's rapport. docs/verify/model-contents.md
+
 ## v0.3.27 — Combination factors changed from the chat (2026-12-15)
 
 ### Added

@@ -187,8 +187,10 @@ class LineHinge:
     plate: str | None  # the plate, or the internal edge when internal_edge is True
     edge: int | None  # 1-based, as SCIA numbers a plate's edges; None on an internal edge
     freedoms: tuple[Freedom, ...] | None  # ux, uy, uz (N/m per m), fix (Nm/rad per m)
-    extent: tuple[float, float] | None  # relative from the edge's start; None: not read
+    extent: tuple[float, float] | None  # relative, from the edge's start (also when entered from the end)
     internal_edge: bool = False
+    origin: str | None = None  # how the position was entered: "begin" or "end"; None: not read
+    extent_m: tuple[float, float] | None = None  # entered in m, from that origin (the edge length is not read)
 
 
 @dataclass(frozen=True)
@@ -210,8 +212,10 @@ class EdgeLoad:
     direction: str | None
     distribution: str | None  # uniform / trapezoidal
     values: tuple[float, float] | None  # N/m at the start and the end
-    extent: tuple[float, float] | None  # relative from the edge's start; None: not read
+    extent: tuple[float, float] | None  # relative, from the edge's start (also when entered from the end)
     internal_edge: bool = False
+    origin: str | None = None  # how the position was entered: "begin" or "end"; None: not read
+    extent_m: tuple[float, float] | None = None  # entered in m, from that origin (the edge length is not read)
 
 
 @dataclass(frozen=True)
@@ -415,15 +419,39 @@ def _edge(b: bytes) -> int | None:
     return first + 1 if first is not None and first == second and first < 1000 else None
 
 
-def _extent(b: bytes) -> tuple[float, float] | None:
-    """Positions along a plate edge, only in the measured case: relative, measured from the edge's start
-    (flags at 99 and 131 both 1). Absolute or from-the-end positions are stored elsewhere and not read."""
-    if b[99:100] != b"\x01" or b[131:132] != b"\x01":
-        return None
-    x1, x2 = _f64(b, 137), _f64(b, 163)
-    if x1 is None or x2 is None or not (0 <= x1 <= x2 <= 1):
-        return None
-    return (x1, x2)
+_ORIGINS = {1: "begin", 0xFFFFFFFF: "end"}  # u32 at 103: +1 from the start, -1 from the end
+_MAX_EDGE_M = 10_000.0
+
+
+@dataclass(frozen=True)
+class _Position:
+    extent: tuple[float, float] | None = None  # relative, from the edge's start
+    origin: str | None = None
+    extent_m: tuple[float, float] | None = None  # absolute, in m from the origin
+
+
+def _position(b: bytes) -> _Position:
+    """Where a line hinge or a line load sits along its plate edge, as the engineer entered it.
+
+    Same layout for both (measured on phase0/reader/variation3_fixture.py, checked on bridge N01 against SCIA's
+    printed report): coordinate definition at 99 and again at 131 (1 relative, 0 absolute; they must agree),
+    origin u32 at 103 (+1 from the start, -1 from the end). Relative positions: f64 at 137 and 163; a position
+    from the end is turned around, so `extent` is always from the edge's start. Absolute positions: f64 at 149
+    and 175, in m from the origin; they are not made relative, the edge's length is not read. Anything else:
+    not read."""
+    definition, again = b[99:100], b[131:132]
+    origin = _ORIGINS.get(_u32(b, 103))
+    if definition != again or definition not in (b"\x00", b"\x01") or origin is None:
+        return _Position()
+    if definition == b"\x01":
+        x1, x2 = _f64(b, 137), _f64(b, 163)
+        if x1 is None or x2 is None or not (0 <= x1 <= x2 <= 1):
+            return _Position(origin=origin)
+        return _Position((1 - x2, 1 - x1) if origin == "end" else (x1, x2), origin)
+    x1, x2 = _f64(b, 149), _f64(b, 175)
+    if x1 is None or x2 is None or not (0 <= x1 <= x2 <= _MAX_EDGE_M):
+        return _Position(origin=origin)
+    return _Position(origin=origin, extent_m=(x1, x2))
 
 
 _LINE_HINGE_LEN = 358
@@ -449,7 +477,8 @@ def _line_hinge(o: _Object, plates: dict[int, str], internal: dict[int, str]) ->
     freedoms = _freedoms(b, 234, 20, ("ux", "uy", "uz", "fix"), type_at=4, stiffness_at=8) if marks else None
     if target is None or freedoms is None:
         return LineHinge(o.name or "", None, None, None, None)
-    return LineHinge(o.name or "", target[0], target[1], freedoms, _extent(b), target[2])
+    at = _position(b)
+    return LineHinge(o.name or "", target[0], target[1], freedoms, at.extent, target[2], at.origin, at.extent_m)
 
 
 _PLATE_LOAD_LEN = 206
@@ -482,7 +511,9 @@ def _edge_load(o: _Object, cases: dict[int, str], plates: dict[int, str], intern
     p1, p2 = _f64(b, 274), _f64(b, 286)
     if None in (case, target, direction, distribution, p1, p2):
         return empty
-    return EdgeLoad(o.name or "", case, target[0], target[1], direction, distribution, (p1, p2), _extent(b), target[2])
+    at = _position(b)
+    return EdgeLoad(o.name or "", case, target[0], target[1], direction, distribution, (p1, p2), at.extent, target[2],
+                    at.origin, at.extent_m)
 
 
 _FREE_LINE_LEN = 757  # a two-point line; another geometry shifts the values and is read by name only
