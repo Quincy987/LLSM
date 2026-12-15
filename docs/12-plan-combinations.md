@@ -150,6 +150,12 @@ tests and a verify doc. Roughly the size of the v0.3.6 bedding release; the fact
 senior engineer is the long pole, not the code.
 
 ## 8. Second mode: edit existing combinations (added 2026-11-25, Geert)
+**Built 2026-12-15** (`src/llsm/combinations/`, `docs/verify/combination-edit.md`): preview, apply to a
+new file version, read-back; Envelope and Linear only. Measured: a combination written under its own
+name is overwritten in place; its rows are replaced by position, so every entry is written; SCIA
+rebuilds the `.1` copy; a linear combination's calculated forces follow the new factors exactly.
+What follows is the plan as written before the build.
+
 Geert's ask: one factor for a range of cases, in every combination of one kind (e.g. all SLS
 frequent combinations). LLSM proposes no combination here; it changes a number the engineer
 already chose, everywhere at once, which is where hand work forgets one.

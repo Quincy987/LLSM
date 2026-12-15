@@ -177,6 +177,7 @@ def test_a_good_write_is_ok_and_says_to_recalculate(tmp_path):
     assert result["ok"], result
     assert result["output"].endswith("brug_llsm-01.esa") and result["written"] == 9
     assert any("Recalculate" in w for w in result["warnings"])
+    assert result["copies_read_back"] == 1 and "('<name>.1', 1)" in result["checked"]
     assert fake.model_path.read_bytes() == b"original"
 
 

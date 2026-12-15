@@ -152,9 +152,15 @@ def apply_factors(model_path: Path, request: FactorRequest, out_dir: Path | None
     result["other_changes"] = _other_changes(before, after, p)
     if not result["mismatches"]:
         result["written"] = result["expected"]
+    changed = {r.name for r in p.rows}
+    result["copies_read_back"] = sum(1 for c in after.combinations if c.parent in changed)
     result["ok"] = not result["mismatches"] and not result["other_changes"]
     if result["ok"]:
         result["output"] = str(output)
+        if result["copies_read_back"]:
+            result["checked"] = (f"Read back: every changed factor; SCIA's own copies of these combinations "
+                                 f"('<name>.1', {result['copies_read_back']}), rebuilt by SCIA with the new factors; "
+                                 "and everything else in the model, unchanged.")
         result["warnings"].append("Recalculate in SCIA before using results of these combinations: the file keeps "
                                   "the results stored before the change, and whether SCIA shows the combinations "
                                   "with the new factors without a new calculation is not checked. The original "

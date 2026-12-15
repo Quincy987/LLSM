@@ -179,7 +179,8 @@ def describe(p: FactorPlan) -> dict:
         out["not_changed"] = p.refused
     if p.copies:
         out["copies_by_scia"] = (f"{p.copies} copies SCIA keeps of these combinations ('<name>.1') are not "
-                                 "selected: SCIA rebuilds them from the changed combinations by itself")
+                                 "written: SCIA rebuilds them from the changed combinations, and the apply reads "
+                                 "them back")
     if p.names_in_model:
         out["combinations_in_model"] = p.names_in_model
     return out
