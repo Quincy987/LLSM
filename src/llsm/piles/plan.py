@@ -33,9 +33,9 @@ MEMBER_DATA = {
     "DataAddScia.EP_SectionOnBeam.1": "sections on members",
     "DataAddSupport.EP_PointSupportLine.1": "point supports on members",
     "EP_DataAddStructure.EP_RigidArm.1": "rigid arms",
-    # LLSM does not read where openings are: a new head could lie in one, and then it would not be connected.
-    "EP_DSG_Elements.EP_OpenSlab.1": "openings in plates",
 }
+# LLSM does not read where openings are: a new head could lie in one, and then it would not be connected.
+OPENINGS = "EP_DSG_Elements.EP_OpenSlab.1"
 # Loads on members LLSM does not attribute to a member: said, because a load on the source is not copied.
 UNREAD_MEMBER_LOADS = {
     "DataAddLoad.EP_LineForceLine.1": "line loads on members",
@@ -269,6 +269,9 @@ def plan(path: Path, request: PileCopyRequest) -> CopyPlan:
         out.problems.append("the model holds data SCIA keeps per member that LLSM cannot read per member or copy, so a "
                             "copy could lack what its source has: "
                             + "; ".join(f"{n} x {label}" for label, n in held.items()))
+    if out.counts.get(OPENINGS):
+        out.problems.append(f"the model holds {out.counts[OPENINGS]} x openings in plates: LLSM does not read where "
+                            "they are, so a new head could lie in one and not be connected")
     if out.problems:
         return out
 
@@ -336,7 +339,7 @@ def describe(p: CopyPlan) -> dict:
         out["source"] = {
             "name": s.name, "length_m": round(s.length, 3), "head_m": _round(s.head), "foot_m": _round(s.foot),
             "section": s.section, "layer": s.layer,
-            "beddings": [{"name": b.name, "from": b.x1, "to": b.x2, "stiffness_y": b.stiffness_y,
+            "beddings": [{"name": b.name, "from": b.x1 + 0.0, "to": b.x2 + 0.0, "stiffness_y": b.stiffness_y,
                           "stiffness_z": b.stiffness_z} for b in s.beddings],
             "point_supports": [{"name": x.name, "node": x.node, "at": "head" if x.node == s.head_node else "foot",
                                 "freedoms": {f.direction: f.kind if f.kind != "flexible" else f.stiffness

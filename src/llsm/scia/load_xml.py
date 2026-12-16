@@ -552,7 +552,9 @@ def build_pile_copy_update(piles: list[PileRow], def_name: str = PILE_COPY_DEF_F
     names = [p.member for p in piles]
     if len(set(names)) != len(names):
         raise ValueError("member names must be unique")
-    shared = _reference_ids([p.section for p in piles] + [p.layer for p in piles], _UNLISTED_ID)
+    # One reference id per section and per layer (a layer may share a section's name: separate ids)
+    sections = _reference_ids([p.section for p in piles], _UNLISTED_ID)
+    layers = _reference_ids([p.layer for p in piles], _UNLISTED_ID + len(sections))
     nodes, members, supports, hinges, beddings = [], [], [], [], []
     oid = _FIRST_NEW_ID
     for p in piles:
@@ -565,8 +567,8 @@ def build_pile_copy_update(piles: list[PileRow], def_name: str = PILE_COPY_DEF_F
         else:
             begin, end = (head_id, p.head[0]), (foot_id, p.foot[0])
         members.append(_object(member_id, p.member, [
-            _value(0, p.member), _ref(1, shared[p.layer], p.layer), _ref(2, *begin), _ref(3, *end),
-            _ref(4, shared[p.section], p.section)]))
+            _value(0, p.member), _ref(1, layers[p.layer], p.layer), _ref(2, *begin), _ref(3, *end),
+            _ref(4, sections[p.section], p.section)]))
         for name, at, system, freedoms in p.supports:
             node_id, node_name = (head_id, p.head[0]) if at == "head" else (foot_id, p.foot[0])
             supports.append(_object(oid, name, [_value(0, name), _node_reference(1, node_id, node_name),

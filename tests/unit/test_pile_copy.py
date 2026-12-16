@@ -171,7 +171,7 @@ def test_a_raking_pile_keeps_its_rake_and_a_head_hinge_is_added_on_request(monke
     (REQUEST, {"members": [ef.Member("C2", 2, (6.0, 0.0, 0.0), (0.0, 0.0, 0.0))]}, "horizontal"),
     (REQUEST, {"member_record": member_body(6, 2, 2, (6.0, 0.0, -1.0), (6.0, 0.0, 0.0), kind=2)},
      "member type column, which the XML LLSM writes cannot set"),
-    (REQUEST, {"counts": {"EP_DSG_Elements.EP_OpenSlab.1": 1}}, "1 x openings in plates"),
+    (REQUEST, {"counts": {"EP_DSG_Elements.EP_OpenSlab.1": 1}}, "1 x openings in plates: LLSM does not read"),
     # the head in a wall's plane only: not measured
     (REQUEST, {"plates": [ef.Plate("W1", (1, 2, 3, 4), ((0.0, 2.0, -2.0), (6.0, 2.0, -2.0), (6.0, 2.0, 2.0),
                                                          (0.0, 2.0, 2.0)))]}, "inside a horizontal plate"),
@@ -228,6 +228,12 @@ def test_the_update_writes_each_pile_whole():
     assert '<p6 v="1000000"/>' in bedding and '<p8 v="2500000"/>' in bedding and '<p25 v="0.3"/>' in bedding
     swapped = build_pile_copy_update([replace(pile, head_is_end=False, supports=(), hinges=(), beddings=())])
     assert '<p2 i="9001" n="P3"/>' in swapped and '<p3 i="9002" n="Q3"/>' in swapped
+
+
+def test_a_layer_named_as_a_section_gets_its_own_reference():
+    pile = PileRow("C3", ("P3", (3.0, 2.0, 0.0)), ("Q3", (3.0, 2.0, -1.0)), True, "Fundering", "Fundering")
+    xml = build_pile_copy_update([pile])
+    assert '<p1 i="8002" n="Fundering"/>' in xml and '<p4 i="8001" n="Fundering"/>' in xml
 
 
 def test_the_writer_refuses_double_names():

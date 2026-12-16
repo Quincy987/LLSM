@@ -96,7 +96,7 @@ written through XML: probably the member's type (column / beam), which the XML d
 - Live test `tests/live/test_pile_copy_live.py`: preview, apply and check of C2 to (3, 2), then both files
   calculated: the copy carries load in both cases, its head moments are about 0, the traffic total is unchanged, the
   source's hash is unchanged. Passed in 204 s on the spike's fixture and in 277 s with the fixture built from the
-  deck in a temporary folder.
+  deck in a temporary folder; after the code reviews again in 200 s and 244 s.
 - Unit tests `tests/unit/test_pile_copy.py`: plan and every refusal, new names, a raking pile, the XML, the byte
   check, and a check that fails on purpose (a bedding missing, a bedding with another stiffness, a head 1 cm off,
   another member changed, one object too many).
