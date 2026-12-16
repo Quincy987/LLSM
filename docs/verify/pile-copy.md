@@ -153,6 +153,18 @@ written from those:
   run with one question after that ended by itself 24 s after the answer, with nothing left and port 8765 free.
 - Screenshots: `Documents\LLSM demo\LLSM-palen-kopieren-{voorbeeld,klaar}.png`.
 
+**Again with the final code (after the reviews, commit 866aef6), on a fresh copy of the fixture:**
+- `llsm pile-copy brugdek.esa --like C2 --at 3,2 --at 4.5,1 --write`: ok in 31 s, 2 piles, 2 supports, 2 hinges,
+  6 beddings checked against C2, nothing else changed. Read apart from the tool: C5 and C6 in place, Sn5 / Sn6
+  rigid in their feet, LLSM-H-C5 / LLSM-H-C6 at their heads, three beddings each equal to C2's, the rest unchanged.
+- Refused with exit 1: a head at (8, 2) and at (-1.5, 2) (outside the plate), the kademuur (32 x buckling data),
+  N01 (28 x buckling data).
+- The same two chat messages in the panel: the preview in 26 s (it said the copied head hinge frees the moments
+  but not the shear, so the piles do not carry axial force only), the new file after "ja" in 62 s, reported as 2
+  piles, 2 supports, 2 hinges and 6 beddings checked. Read apart from the tool: as above. All hashes unchanged; the
+  driver ended the panel and its server itself; no SCIA, ESA_XML, tool server or port 8765 left; no error in the
+  logs.
+
 ## Not verified / not done
 
 - Any real model of the gemeente: both on this computer are refused (buckling data), see above.
