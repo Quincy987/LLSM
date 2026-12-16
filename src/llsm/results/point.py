@@ -30,8 +30,8 @@ NO_DOCUMENT = "standaard document wordt gemist"
 GUI_STEP = (
     "Once, in SCIA, on the model: Tabel > XML-document, add a document with the table 'Interne 2D-krachten' (basic "
     "magnitudes) for all 2D members and 'Interne 1D-krachten' for all members, with Extreem = Geen (every mesh node, "
-    "not only extremes) and the location you use for IDEA; save the model. LLSM exports that document; not yet tried "
-    "with such a document (docs/verify/results-at-point.md).")
+    "not only extremes) and the location you use for IDEA; save the model. LLSM then exports that document (not yet "
+    "tried with such a document).")
 
 
 @dataclass(frozen=True)

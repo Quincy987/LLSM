@@ -21,7 +21,7 @@ def main(argv: list[str] | None = None) -> int:
         description="Internal forces per load case at a point of a saved SCIA model, from a linear calculation of a "
                     "copy; a combination key summed there.")
     parser.add_argument("model", help="Saved SCIA model (.esa): a path or a file name under Documents.")
-    parser.add_argument("--x", type=float, required=True, help="x of the point in m (a negative value: --x=-1.5).")
+    parser.add_argument("--x", type=float, required=True, help="x of the point in m.")
     parser.add_argument("--y", type=float, required=True, help="y in m.")
     parser.add_argument("--z", type=float, required=True, help="z in m.")
     parser.add_argument("--cases", nargs="*", default=[], help="Load cases (default: the key's, else every case).")
