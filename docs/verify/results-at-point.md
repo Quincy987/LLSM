@@ -118,6 +118,7 @@ L1A 01 x 1.5, L1A 02 x 1.5 (each in its own result class, with one class per cas
 - Live tests `tests/live/test_results_point_live.py` (388 s): per case the tool's values at (6, 0, 0) equal the rows
   of an independent export of the same deck read with the parser alone (every quantity of the column end and the
   plate node for three cases); the key's sum equals SCIA's printed envelope row at both places; (3, 2, 0) refused.
+  Again with the document check before the calculation: passed in 391 s.
 - Unit tests `tests/unit/test_results_point.py` on a cut of the deck's real export
   (`tests/unit/data/results_point_deck.xml`): rows and units, the point, the key against SCIA's envelope rows,
   every refusal, the document check before any calculation.
