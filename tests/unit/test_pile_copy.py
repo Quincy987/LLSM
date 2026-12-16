@@ -175,6 +175,17 @@ def test_refusals(monkeypatch, request_, change, expected):
     assert any(expected in problem for problem in p.problems), p.problems
 
 
+def test_hinges_and_beddings_named_after_their_pile_are_named_after_the_copy(monkeypatch):
+    world = model(hinges=[ec.Hinge("LLSM-H-C2", "C2", "end", HEAD_HINGE)],
+                  line_supports=[ef.LineSupport("LLSM:C2:1", 2, 0.0, 1.0, 1e6, 1e6)])
+    world["records"][ec.HINGES] = {"LLSM-H-C2": (1, ref_body(2, 1))}
+    world["records"][ec.LINE_SUPPORTS] = {"LLSM:C2:1": (1, ref_body(2, 1))}
+    install(monkeypatch, world)
+    c = plan(Path("m.esa"), REQUEST).copies[0]
+    assert c.hinges == {"LLSM-H-C2": "LLSM-H-C3"} and c.beddings == {"LLSM:C2:1": "LLSM:C3:1"}
+    assert plan_mod._copy_name("H-C22", "C2", "C3", {"H-C22"}) == "H-C23"  # C22 is not C2: its prefix, next number
+
+
 def test_loads_on_the_pile_are_said_not_copied(monkeypatch):
     install(monkeypatch, model(point_forces=[ec.PointForce("F1", "BG1", -1000.0, member="C2", position=0.5)]))
     out = describe(plan(Path("m.esa"), REQUEST))

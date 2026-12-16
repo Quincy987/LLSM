@@ -102,10 +102,10 @@ def drive(panel, home: Path, run: Path, messages: list[str], report: dict) -> No
         report["error"] = repr(exc)
     finally:
         (run / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+        # The panel's close, asked from here, did not always finish (2026-12-15, 2026-12-16; not looked into), and a
+        # Tk call from this thread may itself block: the hard stop is armed first.
+        threading.Timer(CLOSE_GRACE_S, lambda: os._exit(0)).start()
         panel.root.after(0, panel._on_close)
-        # On 2026-12-15 the panel's close did not finish when asked from here (not looked into): end the process.
-        time.sleep(CLOSE_GRACE_S)
-        os._exit(0)
 
 
 def inside(model: str, messages: list[str]) -> int:
@@ -138,11 +138,16 @@ def main(model: str, messages: list[str]) -> int:
     seen: set[int] = set()
     deadline = time.time() + 180 + len(messages) * ANSWER_TIMEOUT_S + CLOSE_GRACE_S
     try:
+        reported = None
         while proc.poll() is None and time.time() < deadline:
             try:
                 seen |= {c.pid for c in psutil.Process(proc.pid).children(recursive=True)}
             except psutil.NoSuchProcess:
                 pass
+            if reported is None and (run / "report.json").exists():
+                reported = time.time()
+            if reported is not None and time.time() - reported > CLOSE_GRACE_S + 30:
+                break  # the inner stop did not happen either: end it from here
             time.sleep(2)
     finally:
         time.sleep(5)

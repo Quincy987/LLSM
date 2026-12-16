@@ -118,6 +118,18 @@ def _prefix(name: str) -> str:
     return re.sub(r"\d+$", "", name) or name
 
 
+def _copy_name(name: str, source: str, member: str, taken: set[str]) -> str:
+    """A hinge or bedding named after its pile (LLSM-H-C2, LLSM:S4:1) is named after the copy (LLSM-H-C5,
+    LLSM:S69:1); any other name gets its prefix with the next free number (H1 -> H2)."""
+    pattern = re.compile(r"(?<![A-Za-z0-9])" + re.escape(source) + r"(?![0-9])")
+    if pattern.search(name):
+        candidate = pattern.sub(member, name)
+        if candidate not in taken:
+            taken.add(candidate)
+            return candidate
+    return _next_names(_prefix(name), taken, 1)[0]
+
+
 def _segment_distance(p1, q1, p2, q2) -> float:
     """Shortest distance between two segments in 3D."""
     d1 = [q1[k] - p1[k] for k in range(3)]
@@ -281,8 +293,9 @@ def plan(path: Path, request: PileCopyRequest) -> CopyPlan:
         head_node, = _next_names(head_prefix, taken_nodes, 1)
         foot_node, = _next_names(foot_prefix, taken_nodes, 1)
         supports = {s.name: _next_names(_prefix(s.name), taken[ec.POINT_SUPPORTS], 1)[0] for s in src.supports}
-        hinges = {h.name: _next_names(_prefix(h.name), taken[ec.HINGES], 1)[0] for h in src.hinges}
-        beddings = {s.name: _next_names(_prefix(s.name), taken[ec.LINE_SUPPORTS], 1)[0] for s in src.beddings}
+        hinges = {h.name: _copy_name(h.name, src.name, member_names[k], taken[ec.HINGES]) for h in src.hinges}
+        beddings = {b.name: _copy_name(b.name, src.name, member_names[k], taken[ec.LINE_SUPPORTS])
+                    for b in src.beddings}
         added = None
         if request.hinged and not any(_hinge_at_head(h, src) for h in src.hinges):
             added = _next_names(f"{member_names[k]}-H", taken[ec.HINGES], 1)[0]
