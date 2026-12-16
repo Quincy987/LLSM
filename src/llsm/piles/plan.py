@@ -25,6 +25,7 @@ MAX_TARGETS = 50
 MAX_COORDINATE_M = 5000.0  # a target further out than this is a unit mistake (mm for m)
 CLEARANCE_M = 0.001  # a new head or foot this close to an existing node or member would coincide with it
 EDGE_CLEARANCE_M = 0.001  # measured: a head inside a plate; on or at its edge is not measured
+LEVEL_M = 0.001  # a plate counts as horizontal when its corners' z differ by less (only that was measured)
 # Things SCIA keeps per member that LLSM can neither read per member nor copy: a model holding them is refused,
 # because LLSM cannot tell whether the source pile has one (the copy would silently lack it).
 MEMBER_DATA = {
@@ -32,6 +33,14 @@ MEMBER_DATA = {
     "DataAddScia.EP_SectionOnBeam.1": "sections on members",
     "DataAddSupport.EP_PointSupportLine.1": "point supports on members",
     "EP_DataAddStructure.EP_RigidArm.1": "rigid arms",
+    # LLSM does not read where openings are: a new head could lie in one, and then it would not be connected.
+    "EP_DSG_Elements.EP_OpenSlab.1": "openings in plates",
+}
+# Loads on members LLSM does not attribute to a member: said, because a load on the source is not copied.
+UNREAD_MEMBER_LOADS = {
+    "DataAddLoad.EP_LineForceLine.1": "line loads on members",
+    "DataAddLoad.EP_LineMomentLine.1": "line moments on members",
+    "DataAddLoad.EP_LineTemperatureLine.1": "temperature loads on members",
 }
 _KIND_NAMES = {0: "general (as LLSM writes it)", 1: "beam", 2: "column"}
 
@@ -40,7 +49,7 @@ _KIND_NAMES = {0: "general (as LLSM writes it)", 1: "beam", 2: "column"}
 class PileCopyRequest:
     pile: str
     targets: tuple[tuple[float, float], ...]  # where each new head goes, in m
-    hinged: bool | None = None  # True: a head hinge (rotations free) on each copy, also when the source has none
+    hinged: bool | None = None  # True: a head hinge (rotations free) when the source has none; else as the source
 
     @classmethod
     def of(cls, pile: str, targets, hinged: bool | None = None) -> "PileCopyRequest":
@@ -160,8 +169,10 @@ def _segment_distance(p1, q1, p2, q2) -> float:
 
 
 def _inside_plate(point, outline) -> bool:
-    """In the plane of the outline and inside it, at least EDGE_CLEARANCE_M from every edge."""
-    if len(outline) < 3 or not on_plane(point, tuple(outline)):
+    """In a horizontal plate's plane and inside its outline, at least EDGE_CLEARANCE_M from every edge."""
+    if len(outline) < 3 or max(p[2] for p in outline) - min(p[2] for p in outline) > LEVEL_M:
+        return False
+    if not on_plane(point, tuple(outline)):
         return False
     a, b, c = outline[0], outline[1], outline[2]
     n = [abs(v) for v in ((b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
@@ -179,8 +190,8 @@ def _inside_plate(point, outline) -> bool:
     return inside and all(_segment_distance(point, point, p, q) >= EDGE_CLEARANCE_M for p, q in edges)
 
 
-def _source(path: Path, request: PileCopyRequest, contents: ec.ModelContents, loads: ef.LoadModel,
-            recs: dict, problems: list[str]) -> Source | None:
+def _source(request: PileCopyRequest, contents: ec.ModelContents, loads: ef.LoadModel, recs: dict,
+            problems: list[str]) -> Source | None:
     member = next((m for m in contents.members if m.name == request.pile), None)
     record = recs[ec.BEAMS].get(request.pile)
     if member is None or record is None:
@@ -194,10 +205,14 @@ def _source(path: Path, request: PileCopyRequest, contents: ec.ModelContents, lo
         problems.append(f"member {request.pile} is stored in a layout LLSM has not measured (its section and layer "
                         "cannot be read), so it cannot be copied")
         return None
-    names = records.names_by_id(path, (records.LAYERS, records.SECTIONS))
-    section, layer = names[records.SECTIONS].get(refs.section_id), names[records.LAYERS].get(refs.layer_id)
+    section = records.names_by_id(recs, records.SECTIONS).get(refs.section_id)
+    layer = records.names_by_id(recs, records.LAYERS).get(refs.layer_id)
     if section is None or layer is None:
         problems.append(f"the section or layer of {request.pile} is not found in the model")
+        return None
+    if refs.kind != 0:
+        problems.append(f"{request.pile} carries the member type {_KIND_NAMES.get(refs.kind, refs.kind)}, which the "
+                        "XML LLSM writes cannot set: a copy would come out as a general member, not the same pile")
         return None
     by_point: dict[tuple, list] = {}
     for n in loads.nodes:
@@ -260,12 +275,13 @@ def plan(path: Path, request: PileCopyRequest) -> CopyPlan:
     out.loads = ef.read_loads(path)
     out.contents = ec.read_contents(path)
     out.records = records.records_of(path)
-    src = out.source = _source(path, request, out.contents, out.loads, out.records, out.problems)
+    src = out.source = _source(request, out.contents, out.loads, out.records, out.problems)
     if src is None or out.problems:
         return out
-    if src.kind != 0:
-        out.notes.append(f"{src.name} carries member type {_KIND_NAMES.get(src.kind, src.kind)} where LLSM's XML writes "
-                         "'general': the check after writing compares the copy with its source and will say so")
+    unread = {label: out.counts[p] for p, label in UNREAD_MEMBER_LOADS.items() if out.counts.get(p)}
+    if unread:
+        out.notes.append("The model holds " + ", ".join(f"{n} {label}" for label, n in unread.items())
+                         + ": LLSM does not read which member each is on; one on this pile is not copied.")
 
     taken = {t: set(objs) for t, objs in out.records.items()}
     taken_nodes = set(taken[ec.NODES])
@@ -287,9 +303,9 @@ def plan(path: Path, request: PileCopyRequest) -> CopyPlan:
                 out.problems.append(f"{where}: it would touch another new pile")
         plate = next((p.name for p in out.loads.plates if _inside_plate(head, p.outline)), None)
         if plate is None:
-            out.problems.append(f"{where}: its head at z {head[2]:g} m would not lie inside a plate (clear of its edges), "
-                                "so it would not be connected to the structure: only a head inside a plate was "
-                                "measured to carry load")
+            out.problems.append(f"{where}: its head at z {head[2]:g} m would not lie inside a horizontal plate (clear of "
+                                "its edges), so it would not be connected to the structure: only a head inside such a "
+                                "plate was measured to carry load")
         head_node, = _next_names(head_prefix, taken_nodes, 1)
         foot_node, = _next_names(foot_prefix, taken_nodes, 1)
         supports = {s.name: _next_names(_prefix(s.name), taken[ec.POINT_SUPPORTS], 1)[0] for s in src.supports}
@@ -337,8 +353,9 @@ def describe(p: CopyPlan) -> dict:
                              "point_supports": list(c.supports.values()),
                              "hinges": list(c.hinges.values()) + ([c.added_hinge] if c.added_hinge else []),
                              "beddings": len(c.beddings)} for c in p.copies]
-        out["connection"] = ("Each new pile's head lies inside a plate; SCIA connects it there by itself (measured: "
-                             "a pile under a plate carries load, one outside every plate does not).")
+        if all(c.plate for c in p.copies):
+            out["connection"] = ("Each new pile's head lies inside a plate; SCIA connects it there by itself (measured: "
+                                 "a pile under a plate carries load, one outside every plate does not).")
     if p.notes:
         out["notes"] = p.notes
     return out

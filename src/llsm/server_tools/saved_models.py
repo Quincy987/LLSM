@@ -62,8 +62,9 @@ _pile = Annotated[str, Field(description="Name of the pile to copy: a 1D member 
 _targets = Annotated[list[list[float]], Field(
     description="Where each new pile's head goes: a list of [x, y] in m (global), e.g. [[3.0, 2.0], [4.5, 2.0]].")]
 _hinged = Annotated[bool | None, Field(
-    description="True: a hinge at each copy's head with the rotations free (only axial force and shear there), also "
-                "when the source pile has none. Leave unset to copy the source's hinges as they are.")]
+    description="True: a hinge at each copy's head with the rotations free (axial force and shear pass, no "
+                "moment) when the source pile has none there. Unset or false: the source's hinges are copied as "
+                "they are.")]
 
 MOVE_DOC = (
     "Move a whole SAVED SCIA model (.esa) by a vector in m, with its supports and loads: preview writes nothing. "
@@ -77,9 +78,9 @@ PILE_COPY_DOC = (
     "Copy a pile of a SAVED SCIA model (.esa) to new places: the same length, direction, section and layer, with "
     "copies of its beddings (line supports), the supports in its end nodes and its hinges; preview writes nothing. "
     "Each target is the x, y of a new head; the copy is the source moved sideways (the same head and toe level). "
-    "Loads on the pile are not copied. A target is refused when the new head would not lie inside a plate (it "
-    "would not be connected), or would touch something that is there. Always call this first, show the source "
-    "pile, the new piles and their names, and ask once."
+    "Loads on the pile are not copied. A target is refused when the new head would not lie inside a horizontal "
+    "plate (it would not be connected), or would touch something that is there. Always call this first, show the "
+    "source pile, the new piles and their names, and ask once."
 )
 
 

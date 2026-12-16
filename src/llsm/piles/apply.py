@@ -27,7 +27,8 @@ _KEPT = ("cases", "case_actions", "groups", "combinations", "nonlinear", "result
          "plate_loads", "edge_loads", "free_line_loads", "point_moments", "generated_loads", "point_forces",
          "free_surface_loads")
 _LABELS = {ec.NODES: "node", ec.BEAMS: "member", ec.POINT_SUPPORTS: "point support", ec.HINGES: "hinge",
-           ec.LINE_SUPPORTS: "line support"}
+           ec.LINE_SUPPORTS: "line support", ec.PLATES: "plate", records.LAYERS: "layer",
+           records.SECTIONS: "cross-section"}
 
 
 def _base(action: str, model_path: Path, request: PileCopyRequest) -> dict:
@@ -101,7 +102,7 @@ def compare(before: CopyPlan, path: Path) -> tuple[list[str], list[str], dict]:
     src_member = before.records[ec.BEAMS][s.name]
 
     def same_record(table: str, source_name: str, new_name: str, ids: dict[int, set[int]],
-                    points: dict[float, float], what: str) -> bool:
+                    points: dict[float, set[float]], what: str) -> bool:
         new = after_records[table].get(new_name)
         if new is None:
             mismatches.append(f"{what} {new_name}: not in the new file")
@@ -127,11 +128,11 @@ def compare(before: CopyPlan, path: Path) -> tuple[list[str], list[str], dict]:
             mismatches.append(f"pile {c.member}: not read back between its nodes")
             continue
         node_ids = _join({s.head_node_id: head.node_id}, {s.foot_node_id: foot.node_id})
-        points = {}
+        points: dict[float, set[float]] = {}
         for a, b in ((s.head, c.head), (s.foot, c.foot)):
             for k in range(3):
                 if abs(a[k] - b[k]) > TOLERANCE_M:
-                    points[a[k]] = b[k]
+                    points.setdefault(a[k], set()).add(b[k])
         new_member = after_records[ec.BEAMS].get(c.member)
         member_ids = _join(node_ids, {src_member[0]: new_member[0]}) if new_member else node_ids
         if same_record(ec.BEAMS, s.name, c.member, node_ids, points, "pile"):

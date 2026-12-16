@@ -15,7 +15,7 @@ import struct
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..move.records import table_objects  # noqa: F401  (one pass over the file, {progid: {name: (own id, body)}})
+from ..move.records import table_objects  # one pass over the file: {progid: {name: (own id, body)}}
 from ..scia import esa_contents as ec
 
 LAYERS = "EP_DSG_Elements.EP_DataLayer.1"
@@ -46,17 +46,14 @@ def member_refs(body: bytes) -> MemberRefs | None:
     return MemberRefs(*(struct.unpack_from("<I", body, a + k)[0] for k in (18, 34, 26)))
 
 
-def names_by_id(path: Path, progids: tuple[str, ...]) -> dict[str, dict[int, str]]:
-    return {p: {oid: name for name, (oid, _) in objs.items()} for p, objs in table_objects(path, progids).items()}
-
-
-def unexplained(source: bytes, copy: bytes, ids: dict[int, set[int]], points: dict[float, float],
+def unexplained(source: bytes, copy: bytes, ids: dict[int, set[int]], points: dict[float, set[float]],
                 tol: float = 1e-9) -> list[int]:
     """Offsets where ``copy`` differs from ``source`` in a way the copy does not explain.
 
     ``ids`` maps a u32 of the source to the values the copy may hold there (node ids, the member's own id, ...: one
     number can be both a node's id and a member's, so it may map to more than one);
-    ``points`` maps an f64 of the source to the copy's (each coordinate component); an f64 that is the same number
+    ``points`` maps an f64 of the source to the values the copy may hold (each coordinate component: a head's x and
+    its y may be the same number and move differently); an f64 that is the same number
     in other bytes (-0.0 written back as 0.0) is the same. A record of another length is unexplained as a whole
     (offset -1)."""
     if len(source) != len(copy):
@@ -79,12 +76,20 @@ def unexplained(source: bytes, copy: bytes, ids: dict[int, set[int]], points: di
         for start in range(max(0, i - 7), i + 1):
             if start + 8 <= len(source):
                 a, b = struct.unpack_from("<d", source, start)[0], struct.unpack_from("<d", copy, start)[0]
-                if a == b or any(abs(a - k) <= tol and abs(b - v) <= tol for k, v in points.items()):  # -0.0 == 0.0
+                if a == b or any(abs(a - k) <= tol and any(abs(b - v) <= tol for v in vs)  # a == b: -0.0, 0.0
+                                 for k, vs in points.items()):
                     covered.update(range(start, start + 8))
                     break
     return [i for i in diff if i not in covered]
 
 
+TABLES = (ec.NODES, ec.BEAMS, ec.POINT_SUPPORTS, ec.HINGES, ec.LINE_SUPPORTS, ec.PLATES, LAYERS, SECTIONS)
+
+
 def records_of(path: Path) -> dict[str, dict[str, tuple[int, bytes]]]:
-    """The records a pile copy writes and checks, by table and name."""
-    return table_objects(path, (ec.NODES, ec.BEAMS, ec.POINT_SUPPORTS, ec.HINGES, ec.LINE_SUPPORTS))
+    """The records a pile copy writes, refers to or must leave alone, by table and name, in one pass."""
+    return table_objects(path, TABLES)
+
+
+def names_by_id(recs: dict[str, dict[str, tuple[int, bytes]]], progid: str) -> dict[int, str]:
+    return {oid: name for name, (oid, _) in recs.get(progid, {}).items()}

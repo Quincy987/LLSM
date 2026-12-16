@@ -10,7 +10,6 @@ from pathlib import Path
 
 import pytest
 
-from llsm.piles import apply as apply_mod
 from llsm.piles import plan as plan_mod
 from llsm.piles import records
 from llsm.piles.apply import apply_copy, compare, preview_copy, rows
@@ -73,6 +72,8 @@ def model(nodes=None, members=None, line_supports=None, point_supports=None, hin
         ec.POINT_SUPPORTS: {s.name: (k + 1, ref_body(6, k + 1)) for k, s in enumerate(supports)},
         ec.HINGES: {h.name: (k + 1, ref_body(2, k + 1)) for k, h in enumerate(hinge_list)},
         ec.LINE_SUPPORTS: {s.name: (k + 1, ref_body(2, k + 1, s.stiffness_y, s.x1 or 0.0)) for k, s in enumerate(beddings)},
+        ec.PLATES: {"D1": (1, b"plate")}, records.LAYERS: {"Laag1": (1, b"layer")},
+        records.SECTIONS: {"column_d400": (1, b"section")},
     }
     counts = counts if counts is not None else {ec.NODES: len(nodes), ec.BEAMS: len(members),
                                                 ec.POINT_SUPPORTS: len(supports), ec.HINGES: len(hinge_list),
@@ -88,8 +89,6 @@ def install(monkeypatch, world: dict, after: dict | None = None, path_after: str
     monkeypatch.setattr(ef, "read_loads", lambda p: pick(p)["loads"])
     monkeypatch.setattr(ec, "read_contents", lambda p: pick(p)["contents"])
     monkeypatch.setattr(records, "records_of", lambda p: pick(p)["records"])
-    monkeypatch.setattr(records, "names_by_id", lambda p, progids: {records.LAYERS: {1: "Laag1"},
-                                                                    records.SECTIONS: {1: "column_d400"}})
 
 
 REQUEST = PileCopyRequest.of("C2", [(3.0, 2.0)])
@@ -108,13 +107,15 @@ def test_a_copy_may_differ_only_in_ids_and_place():
     src = member_body(6, 2, 2, (6.0, 0.0, -1.0), (6.0, 0.0, 0.0))
     new = member_body(10, 9, 5, (3.0, 2.0, -1.0), (3.0, 2.0, 0.0))
     ids = {6: {10}, 2: {9, 5}}  # 2 is both the head node's id and the member's own id
-    points = {6.0: 3.0, 0.0: 2.0}
+    points = {6.0: {3.0}, 0.0: {2.0}}
     assert records.unexplained(src, new, ids, points) == []
     assert records.unexplained(src, new, {6: {10}}, points)  # the head node's id not explained
     assert records.unexplained(src, member_body(10, 9, 5, (3.0, 2.0, -1.0), (3.0, 2.0, 0.0), section=2),
                                ids, points)  # another section
     assert records.unexplained(src, src + b"\0", ids, points) == [-1]
     assert records.unexplained(struct.pack("<d", -0.0), struct.pack("<d", 0.0), {}, {}) == []
+    # a head at x = y = 2 moving to (5, 4): one source number, two new ones
+    assert records.unexplained(struct.pack("<2d", 2.0, 2.0), struct.pack("<2d", 5.0, 4.0), {}, {2.0: {5.0, 4.0}}) == []
 
 
 # --- the plan ------------------------------------------------------------------------------------------------
@@ -159,8 +160,8 @@ def test_a_raking_pile_keeps_its_rake_and_a_head_hinge_is_added_on_request(monke
     (PileCopyRequest.of("C2", [(float("nan"), 2)]), {}, "not a number"),
     (REQUEST, {"saved_by": "+D_344_17.1.1.1"}, "untested SCIA"),
     (REQUEST, {"counts": {"DataAddSupport.8.00.EP_CSSBucklingPro.1": 32}}, "32 x buckling data of members"),
-    (PileCopyRequest.of("C2", [(8, 2)]), {}, "would not lie inside a plate"),
-    (PileCopyRequest.of("C2", [(3, 0.0)]), {}, "would not lie inside a plate"),  # on its edge: not measured
+    (PileCopyRequest.of("C2", [(8, 2)]), {}, "would not lie inside a horizontal plate"),
+    (PileCopyRequest.of("C2", [(3, 0.0)]), {}, "would not lie inside a horizontal plate"),  # on its edge: not measured
     (PileCopyRequest.of("C2", [(0.0004, 0.0)]), {}, "coincides with an existing node"),
     (PileCopyRequest.of("C2", [(3, 2), (3, 2)]), {}, "would touch another new pile"),
     (REQUEST, {"line_supports": [ef.LineSupport("LS1", 2, None, None, 1e6, 1e6)]}, "a position LLSM does not read"),
@@ -168,6 +169,12 @@ def test_a_raking_pile_keeps_its_rake_and_a_head_hinge_is_added_on_request(monke
     (REQUEST, {"hinges": [ec.Hinge("H1", "C2", None, None)]}, "hinges on C2 are not read whole"),
     (REQUEST, {"member_record": b"\0" * 300}, "layout LLSM has not measured"),
     (REQUEST, {"members": [ef.Member("C2", 2, (6.0, 0.0, 0.0), (0.0, 0.0, 0.0))]}, "horizontal"),
+    (REQUEST, {"member_record": member_body(6, 2, 2, (6.0, 0.0, -1.0), (6.0, 0.0, 0.0), kind=2)},
+     "member type column, which the XML LLSM writes cannot set"),
+    (REQUEST, {"counts": {"EP_DSG_Elements.EP_OpenSlab.1": 1}}, "1 x openings in plates"),
+    # the head in a wall's plane only: not measured
+    (REQUEST, {"plates": [ef.Plate("W1", (1, 2, 3, 4), ((0.0, 2.0, -2.0), (6.0, 2.0, -2.0), (6.0, 2.0, 2.0),
+                                                         (0.0, 2.0, 2.0)))]}, "inside a horizontal plate"),
 ])
 def test_refusals(monkeypatch, request_, change, expected):
     install(monkeypatch, model(**change))
@@ -187,9 +194,18 @@ def test_hinges_and_beddings_named_after_their_pile_are_named_after_the_copy(mon
 
 
 def test_loads_on_the_pile_are_said_not_copied(monkeypatch):
-    install(monkeypatch, model(point_forces=[ec.PointForce("F1", "BG1", -1000.0, member="C2", position=0.5)]))
+    world = model(point_forces=[ec.PointForce("F1", "BG1", -1000.0, member="C2", position=0.5)])
+    world["counts"]["DataAddLoad.EP_LineForceLine.1"] = 4
+    install(monkeypatch, world)
     out = describe(plan(Path("m.esa"), REQUEST))
     assert out["not_copied"] == {"loads on the pile": ["F1"]}
+    assert "4 line loads on members" in out["notes"][0]
+
+
+def test_a_refused_target_does_not_claim_a_connection(monkeypatch):
+    install(monkeypatch, model())
+    out = describe(plan(Path("m.esa"), PileCopyRequest.of("C2", [(3, 2), (8, 2)])))
+    assert [c["head_in_plate"] for c in out["new_piles"]] == ["D1", None] and "connection" not in out
 
 
 # --- the XML -------------------------------------------------------------------------------------------------
@@ -359,6 +375,3 @@ def test_an_output_folder_that_does_not_exist_is_said_before_reading(tmp_path):
                         planner=lambda p, r: pytest.fail("read"), writer=lambda *a, **k: pytest.fail("written"))
     assert result["problems"] == [f"Output folder not found: {tmp_path / 'nope'}"]
 
-
-def test_the_tool_modules_use_one_reader_each():
-    assert apply_mod.records is records and plan_mod.records is records

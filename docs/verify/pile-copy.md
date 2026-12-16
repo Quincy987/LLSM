@@ -13,24 +13,29 @@ doorsnede, beddingen en opleggingen", "scharnierend … zodat ze enkel een axial
   the pile are not copied; the preview names them.
 - All of it is written in **one** ESA_XML run (nodes, member, point supports, hinges, line supports): the new objects
   refer to each other by their ids in the update; the section and the layer, which exist, by name.
-- **Connection.** A new head that lies inside a plate (in its plane, clear of its edges) is connected by SCIA
-  itself; the plate's internal node is not needed. A head outside every plate is not connected. So a target whose
-  new head does not lie inside a plate is refused; on a plate's edge it is refused too (not measured).
+- **Connection.** A new head that lies inside a horizontal plate (in its plane, clear of its edges) is connected
+  by SCIA itself; the plate's internal node is not needed. A head outside every plate is not connected. So a target whose
+  new head does not lie inside a horizontal plate is refused; on a plate's edge or in a wall it is refused too
+  (not measured). A model with openings in plates is refused: LLSM does not read where they are, so a head could
+  lie in one.
 - **The check after writing compares each new record with its source record, byte for byte.** A copy may differ
   only where it holds ids (its nodes, its own id) and coordinates; one source number may stand for two things (a
-  member's id equal to a node's), and -0.0 written back as 0.0 is the same number. Everything that was in the model
-  must be unchanged record for record, and SCIA's object log must count exactly the objects added. Anything else
+  member's id equal to a node's), and -0.0 written back as 0.0 is the same number. Every node, member, plate,
+  support, hinge, line support, layer and cross-section that was in the model must be unchanged record for record
+  (plates, layers and sections were measured unchanged by a copy), the rest of what the contents reader reads equal, and SCIA's object log must count exactly the objects added. Anything else
   marks the file failed. So whatever the copy could not carry over (a property the XML cannot write) shows here,
   named, instead of a silently different pile.
 - **Deny by default.** A model holding data SCIA keeps per member that LLSM can neither attribute to a member nor
-  copy is refused: buckling data, sections on members, point supports on members, rigid arms. A source pile with a
-  bedding whose position LLSM does not read, or a support or hinge not read whole, is refused. Also refused: no or
+  copy is refused: buckling data, sections on members, point supports on members, rigid arms. A source whose
+  member type is not the one XML writes (the u32 at 26 below: column, beam) is refused before writing: the copy
+  would come out a general member. A source pile with a bedding whose position LLSM does not read, or a support or hinge not read whole, is refused. Also refused: no or
   more than 50 targets, a target over 5000 m (a value in mm), a head or foot within 1 mm of an existing node, a pile
   touching an existing member or another new pile, a horizontal member, an untested SCIA version, a member record
   in a layout not measured.
-- New names follow the source's: its prefix with the next free number (on the fixture: C2 -> C5, P2 -> P5, Sn2 -> Sn5, LLSM-LS1..3 -> LLSM-LS4..6);
-  no existing name is reused. `hinged=true` adds a head hinge (rotations about y and z free) to a copy of a pile
-  that has none; a pile that has hinges keeps them.
+- New names follow the source's: its prefix with the next free number (on the fixture C2 -> C5, P2 -> P5,
+  Sn2 -> Sn5, LLSM-LS1..3 -> LLSM-LS4..6); a hinge or bedding named after its pile is named after the copy
+  (LLSM-H-C2 -> LLSM-H-C5). No existing name is reused. `hinged=true` adds a head hinge (rotations about y and z
+  free) to a copy of a pile that has none at its head; a pile that has hinges keeps them.
 
 ## The fixture
 
