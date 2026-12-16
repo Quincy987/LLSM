@@ -125,7 +125,7 @@ def assert_no_scia(allow_pids: frozenset[int] = frozenset()) -> None:
     if found and all(pid in _own_pids() for pid, _ in found):
         raise SciaRunning("LLSM itself is running SCIA (ESA_XML) for another task right now, such as a report print or a "
                           "change of combination factors; try again when that is done (report_status or "
-                          "combination_factors_status, model_move_status or pile_copy_status shows it).")
+                          "combination_factors_status, model_move_status, pile_copy_status or results_at_point_status shows it).")
     if found:
         raise SciaRunning(f"SCIA is running ({', '.join(name for _, name in found)}). Close it and try again.")
 

@@ -64,8 +64,8 @@ def test_the_split_changed_nothing_but_the_added_choices(listings):
 
     New tools may be added. A changed description or instruction text fails here: if that was on purpose,
     re-check the recorded demos it affects and write a new baseline. The instructions in the baseline were
-    renewed for three added paragraphs (combination factors and moving a model on 2026-12-15, copying piles on
-    2026-12-16); every other sentence is unchanged.
+    renewed for four added paragraphs (combination factors and moving a model on 2026-12-15, copying piles and
+    results at a point on 2026-12-16); every other sentence is unchanged.
     """
     before = json.loads(BASELINE.read_text(encoding="utf-8"))
     for mode in ("persistent", "stdio"):
