@@ -221,7 +221,8 @@ def _source(request: PileCopyRequest, contents: ec.ModelContents, loads: ef.Load
     for point in (member.begin, member.end):
         found = by_point.get(tuple(round(v, 9) for v in point), [])
         if len(found) != 1:
-            problems.append(f"the end of {request.pile} at {point} is not exactly one node ({len(found)} found)")
+            far = " (the node reader skips nodes over 100 km from the origin)" if max(map(abs, point)) > 1e5 else ""
+            problems.append(f"the end of {request.pile} at {point} is not exactly one node ({len(found)} found){far}")
             return None
         ends.append(found[0])
     begin, end = ends

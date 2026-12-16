@@ -169,6 +169,8 @@ def test_a_raking_pile_keeps_its_rake_and_a_head_hinge_is_added_on_request(monke
     (REQUEST, {"hinges": [ec.Hinge("H1", "C2", None, None)]}, "hinges on C2 are not read whole"),
     (REQUEST, {"member_record": b"\0" * 300}, "layout LLSM has not measured"),
     (REQUEST, {"members": [ef.Member("C2", 2, (6.0, 0.0, 0.0), (0.0, 0.0, 0.0))]}, "horizontal"),
+    (REQUEST, {"members": [ef.Member("C2", 2, (121000.0, 487000.0, -1.0), (121000.0, 487000.0, 0.0))]},
+     "skips nodes over 100 km from the origin"),  # a model in RD coordinates
     (REQUEST, {"member_record": member_body(6, 2, 2, (6.0, 0.0, -1.0), (6.0, 0.0, 0.0), kind=2)},
      "member type column, which the XML LLSM writes cannot set"),
     (REQUEST, {"counts": {"EP_DSG_Elements.EP_OpenSlab.1": 1}}, "1 x openings in plates: LLSM does not read"),

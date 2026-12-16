@@ -55,7 +55,8 @@ def unexplained(source: bytes, copy: bytes, ids: dict[int, set[int]], points: di
     ``points`` maps an f64 of the source to the values the copy may hold (each coordinate component: a head's x and
     its y may be the same number and move differently); an f64 that is the same number
     in other bytes (-0.0 written back as 0.0) is the same. A record of another length is unexplained as a whole
-    (offset -1)."""
+    (offset -1). Its limit: a changed field that happens to hold, in source and copy, the same numbers as a mapped id
+    or coordinate passes as that id or coordinate; any other change is caught."""
     if len(source) != len(copy):
         return [-1]
     diff = [i for i in range(len(source)) if source[i] != copy[i]]
