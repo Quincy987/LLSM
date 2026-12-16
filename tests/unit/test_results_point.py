@@ -142,9 +142,11 @@ def contents(saved_by=SAVED_BY):
                                                          enumerate(MEMBERS.items())])
 
 
-def run_with(export_text: str | None, log: str = ""):
+def run_with(export_text: str | None, log: str = "", calls: list | None = None):
     def runner(source, folder, calc, switches, timeout):
         out = next(s[2:] for s in switches if s.startswith("-x"))
+        if calls is not None:
+            calls.append(calc)
         if export_text is not None:
             Path(out).write_text(export_text, encoding="utf-8")
             return RunResult(0, "Succeeded", 1.0, "", log)
@@ -166,9 +168,12 @@ def test_a_request_answers_per_case_and_sums_the_key(tmp_path):
 def test_no_document_and_no_row_are_said_with_the_step(tmp_path):
     model = tmp_path / "n01.esa"
     model.write_bytes(b"x")
+    calls = []
     r = results_at_point(model, PointRequest(6.0, 0.0, 0.0, cases=("BG1",)),
-                         runner=run_with(None, "n01.esa  - standaard document wordt gemist"), reader=lambda p: contents())
+                         runner=run_with(None, "n01.esa  - standaard document wordt gemist", calls),
+                         reader=lambda p: contents())
     assert not r["ok"] and "has no XML document" in r["problems"][0] and GUI_STEP in r["problems"][0]
+    assert calls == ["NONE"]  # said before any calculation
     r = results_at_point(model, PointRequest(3.0, 2.0, 0.0, cases=("BG1",)),
                          runner=run_with(DATA.read_text(encoding="utf-8")), reader=lambda p: contents())
     assert not r["ok"] and "SCIA printed no row at this point" in r["problems"][0] and "7 for D1" in r["problems"][0]

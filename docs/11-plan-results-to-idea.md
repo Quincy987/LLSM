@@ -175,7 +175,10 @@ the basic quantities there for that linear combination key.
   combination-key lookup next to it) before writing anything new.
 - **Needs the combination contents** to expand a key into case x factor: read since 2026-12-02 for
   Envelope, Linear and EN combinations and the copies SCIA makes (`docs/verify/model-contents.md`). The
-  results at a point per load case are still to come (report route or XML export).
+  results at a point per load case: built on the XML export (2026-12-16, `docs/verify/results-at-point.md`):
+  a key summed from the per-case rows equals SCIA's own value, but only where the model's XML document prints a
+  row (on the demo deck a plate's extremes only; N01 has no document). Every point needs a document with
+  Extreem = Geen, made once in the GUI.
 
 ## Prior attempts
 - Beam results via OpenAPI (`get_beam_inner_forces`): v0.3.4 fixed a TypeError, the `ResultKey`

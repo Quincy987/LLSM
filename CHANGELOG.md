@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Snedekrachten per belastinggeval in een punt van een opgeslagen model, en een combinatiesleutel daar opgeteld (voor IDEA).** "Wat zijn de snedekrachten per belastinggeval in brugdek.esa in het punt x = 6, y = 0, z = 0?" laat SCIA een kopie lineair doorrekenen met per belastinggeval een resultaatklasse, en geeft per geval wat SCIA op die plek afdrukt: N, Vy, Vz, Mx, My, Mz aan een staafeinde en mx, my, mxy, vx, vy, nx, ny, nxy in een knoop van een plaat, met de plek en de afstand tot het gevraagde punt. Met een sleutel (gevallen en factoren, zoals SCIA die bij een piek toont) of een lineaire combinatie telt LLSM factor x geval op; gemeten op het demodek is die som gelijk aan SCIA's eigen waarde van de omhullende op dezelfde plek. Een omhullende zonder sleutel wordt geweigerd (een omhullende is geen som), net als normcombinaties. Het antwoord is zo volledig als het XML-document van het model: op het demodek elk staafeinde maar van een plaat alleen de uiterste waarden, en brug N01 heeft geen XML-document. Dan noemt LLSM de dichtstbijzijnde afgedrukte rij en de eenmalige stap in SCIA (een XML-document met Extreem = Geen). Het model zelf verandert niet. Ook zonder chat: `llsm results-at <model> --x .. --y .. --z .. [--cases ...] [--key ...]`. docs/verify/results-at-point.md
+
 ## v0.3.29 — A pile copied from the chat (2026-12-16)
 
 ### Added

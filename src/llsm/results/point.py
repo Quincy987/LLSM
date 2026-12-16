@@ -126,10 +126,19 @@ def results_at_point(model_path: Path, request: PointRequest, runner=esa_xml.run
         return result
     cases = ready["cases"]
     started = time.time()
-    progress(f"SCIA calculates a copy (LIN) with {len(cases)} load cases and exports the model's XML document")
+    progress(f"SCIA checks the model's XML document, then calculates a copy (LIN) with {len(cases)} load cases")
     with tempfile.TemporaryDirectory(prefix="llsm-results-", ignore_cleanup_errors=True) as temp:
         out = Path(temp) / "results.xml"
         try:
+            # First, without calculating: a model with no XML document is said in seconds (N01: 40 s), not after
+            # a calculation of the whole model.
+            probe = runner(model_path, Path(temp), "NONE", [f"-x{Path(temp) / 'probe.xml'}"],
+                           calc.calc_timeout(model_path))
+            if NO_DOCUMENT in probe.log:
+                result["seconds"] = round(time.time() - started, 1)
+                result["problems"].append("The model has no XML document for SCIA to export results with "
+                                          "('standaard document wordt gemist'). " + GUI_STEP)
+                return result
             run = calc.lin_with_case_classes(model_path, Path(temp), cases, [f"-x{out}"],
                                              calc.calc_timeout(model_path), runner)
         except (esa_xml.EsaXmlError, OSError, ValueError) as exc:
