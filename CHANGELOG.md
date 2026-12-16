@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## v0.3.29 — A pile copied from the chat (2026-12-16)
+
 ### Added
 - **Een paal kopiëren naar nieuwe plekken, vanuit de chat.** "Kun je twee palen toevoegen op x = 3, y = 2 en x = 1,5, y = 1 met dezelfde lengte, doorsnede, beddingen en opleggingen als paal C2?" geeft eerst een overzicht: de paal zoals LLSM hem leest (lengte, kop- en voetniveau, doorsnede, beddingen, opleggingen, scharnieren) en per nieuwe paal de namen en de plek. Na je akkoord komen de palen in een nieuw bestand naast het origineel (`<model>_llsm-NN.esa`); het origineel blijft ongewijzigd. LLSM vergelijkt daarna elke kopie byte voor byte met de bronpaal (alleen nummers en plek mogen verschillen) en controleert dat verder niets in het model veranderd is. Scharnieren van de bronpaal gaan mee; met "scharnierend" krijgt een kopie van een paal zonder kopscharnier er een (rotaties vrij; dwarskracht gaat er nog wel doorheen). Een nieuwe kop moet in een horizontale plaat liggen: gemeten op het demodek dragen zulke palen mee (een paal buiten de plaat draagt niets van de plaat), en de verkeerslast blijft in totaal gelijk. Lasten op de paal worden niet meegekopieerd. Geweigerd wordt ook een paal met een staaftype (kolom, balk) dat LLSM niet kan schrijven, en een model met openingen in platen. Een model waarvan de staven SCIA's knikgegevens hebben, wordt geweigerd: LLSM kan die niet kopiëren, en op de kademuur verdwenen ze bij het wegschrijven van een staaf zelfs uit het hele model. Daardoor worden de kademuur en brug N01 nu allebei geweigerd. Ook zonder chat: `llsm pile-copy <model> --like C2 --at 3,2 [--at ...] [--hinged] [--write]`. docs/verify/pile-copy.md
 
