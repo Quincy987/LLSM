@@ -45,6 +45,8 @@ def parse_key(text: str) -> Key:
         terms.append((m.group(2).strip(), factor))
     if not terms:
         raise ValueError("an empty key: give it as 1.35*BG1 + 1.5*BG06-3")
+    if any("+" in c for c, _ in terms):
+        raise ValueError(f"separate the terms of the key with ' + ' (a space on each side): {text}")
     names = [c for c, _ in terms]
     if len(set(names)) != len(names):
         raise ValueError(f"a case twice in the key: {text}")

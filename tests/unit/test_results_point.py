@@ -6,6 +6,7 @@ docs/verify/results-at-point.md).
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -47,6 +48,23 @@ def test_the_document_prints_only_extremes_of_the_plate(rows):
     assert per_member_2d(rows) == {"D1": 7}  # at most 7 rows per case for a plate of hundreds of elements
 
 
+def test_rows_of_other_result_classes_are_no_case(rows):
+    """The envelope class prints rows at (1, 0.25, 0), where no case does: that is no answer for a case."""
+    out = answer(rows, (1.0, 0.25, 0.0), CASES)
+    assert "places" not in out and out["printed_2d_rows_per_case"] == {"D1": 7}
+    assert out["nearest_row"]["distance_m"] > 0
+
+
+def test_a_node_under_another_element_label_is_named_not_merged():
+    from llsm.results.rows import Row
+    a = Row("2D", "D1", "Element: 1; Knoop: 5", (1.0, 1.0, 0.0), "A", "A/1", {"m_x": 1.0}, {"m_x": "kNm/m"})
+    b = Row("2D", "D1", "Element: 2; Knoop: 5", (1.0, 1.0, 0.0), "B", "B/1", {"m_x": 2.0}, {"m_x": "kNm/m"})
+    out = answer([a, b], (1.0, 1.0, 0.0), ["A", "B"])
+    first = next(p for p in out["places"] if p["where"] == "Element: 1; Knoop: 5")
+    assert first["cases_without_a_row"] == ["B"]
+    assert first["printed_here_under_another_label"] == {"B": ["Element: 2; Knoop: 5"]}
+
+
 # --- the point ---------------------------------------------------------------------------------------------
 
 def test_a_corner_gives_the_column_end_and_the_plate_node_per_case(rows):
@@ -76,9 +94,11 @@ def test_a_key_is_read(text, terms):
     assert combine.parse_key(text).terms == terms
 
 
-def test_a_key_with_a_case_twice_is_refused():
+def test_a_key_with_a_case_twice_or_without_spaces_is_refused():
     with pytest.raises(ValueError):
         combine.parse_key("1.2*BG1 + 1.5*BG1")
+    with pytest.raises(ValueError, match="a space on each side"):
+        combine.parse_key("1.2*BG1+1.5*BG2")
 
 
 def test_the_key_summed_equals_scias_own_envelope_rows(rows):
@@ -154,6 +174,27 @@ def run_with(export_text: str | None, log: str = "", calls: list | None = None):
     return runner
 
 
+def test_a_place_without_every_case_is_warned(tmp_path):
+    model = tmp_path / "deck.esa"
+    model.write_bytes(b"x")
+    text = DATA.read_text(encoding="utf-8")
+    # L1A 02's plate table taken out: the plate node at (6, 0, 0) then has a row for BG1 only
+    tables = list(re.finditer(r'(?s)<container [^>]*>\s*<table [^>]*name="([^"]+)"[^>]*>.*?</table>\s*</container>', text))
+    selection, cut = None, None
+    for m in tables:
+        if m.group(1).startswith("Resultaatklasses - "):
+            selection = m.group(1).split(" - ", 1)[1]
+        elif selection == "LLSM-ML TS L1A 02" and m.group(1) == "Interne 2D-krachten basis":
+            cut = m
+    text = text[:cut.start()] + text[cut.end():]
+    r = results_at_point(model, PointRequest(6.0, 0.0, 0.0, cases=tuple(CASES)), runner=run_with(text),
+                         reader=lambda p: contents())
+    assert r["ok"]
+    plate = next(p for p in r["places"] if p["member"] == "D1")
+    assert plate["cases_without_a_row"] == ["LLSM-ML TS L1A 02"]
+    assert any(w.startswith("D1 Element: 24; Knoop: 2: SCIA printed no row for LLSM-ML TS L1A 02") for w in r["warnings"])
+
+
 def test_a_request_answers_per_case_and_sums_the_key(tmp_path):
     model = tmp_path / "deck.esa"
     model.write_bytes(b"x")
@@ -176,7 +217,7 @@ def test_no_document_and_no_row_are_said_with_the_step(tmp_path):
     assert calls == ["NONE"]  # said before any calculation
     r = results_at_point(model, PointRequest(3.0, 2.0, 0.0, cases=("BG1",)),
                          runner=run_with(DATA.read_text(encoding="utf-8")), reader=lambda p: contents())
-    assert not r["ok"] and "SCIA printed no row at this point" in r["problems"][0] and "7 for D1" in r["problems"][0]
+    assert not r["ok"] and "SCIA printed no row at this point" in r["problems"][0] and "6 for D1" in r["problems"][0]
 
 
 @pytest.mark.parametrize("request_, model, expected", [

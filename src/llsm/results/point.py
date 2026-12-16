@@ -92,7 +92,12 @@ def check(model_path: Path, request: PointRequest, reader=ec.read_contents) -> t
 
 
 def answer(rows: list[Row], point: tuple[float, float, float], cases: list[str]) -> dict:
-    """The rows at the point per case; else the nearest printed row and what the document prints."""
+    """The rows at the point per case; else the nearest printed row and what the document prints.
+
+    Only the asked cases count: the export also holds the model's own result classes ("Alle UGT", ...), whose rows
+    are no case's. A place is a member with SCIA's own location label; a plate node printed under another element
+    label for another case is named, not merged (per element the values may differ)."""
+    rows = [r for r in rows if r.case in cases]
     at = [r for r in rows if r.point is not None and math.dist(r.point, point) <= TOLERANCE_M]
     out: dict = {}
     if not at:
@@ -109,10 +114,15 @@ def answer(rows: list[Row], point: tuple[float, float, float], cases: list[str])
         place = by_place.setdefault((r.kind, r.member, r.where), {
             "kind": r.kind, "member": r.member, "where": r.where, "point_m": [round(v, 4) for v in r.point],
             "distance_m": round(math.dist(r.point, point), 4), "per_case": {}})
-        if r.case in cases:
-            place["per_case"][r.case] = {f"{q} [{r.units[q]}]": round(v, 3) for q, v in r.values.items()}
+        place["per_case"][r.case] = {f"{q} [{r.units[q]}]": round(v, 3) for q, v in r.values.items()}
     for place in by_place.values():
-        place["cases_without_a_row"] = [c for c in cases if c not in place["per_case"]]
+        missing = [c for c in cases if c not in place["per_case"]]
+        place["cases_without_a_row"] = missing
+        elsewhere = {c: sorted({r.where for r in at if r.case == c and r.kind == place["kind"]
+                                and r.member == place["member"] and r.where != place["where"]}) for c in missing}
+        elsewhere = {c: w for c, w in elsewhere.items() if w}
+        if elsewhere:
+            place["printed_here_under_another_label"] = elsewhere
     out["places"] = list(by_place.values())
     return out
 
@@ -178,6 +188,10 @@ def results_at_point(model_path: Path, request: PointRequest, runner=esa_xml.run
                 place["key"]["not_summed"] = f"no row for {', '.join(missing)} here"
             else:
                 place["key"]["sum"] = {f"{q} [{units.get(q, '')}]": round(v, 3) for q, v in summed.items()}
+    for place in found["places"]:
+        if place["cases_without_a_row"]:
+            result["warnings"].append(f"{place['member']} {place['where']}: SCIA printed no row for "
+                                      f"{', '.join(place['cases_without_a_row'])} here; those cases have no value here.")
     result["ok"] = True
     result["warnings"].append("Rows are what SCIA printed at that place for each load case, from a linear calculation "
                               "of a copy; a key's sum is factor x case per quantity, as SCIA forms a linear combination.")

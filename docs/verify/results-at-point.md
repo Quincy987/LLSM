@@ -20,6 +20,10 @@ an arbitrary point of a plate need a one-time step in SCIA's GUI (below), which 
   as the calculation route reads it); a 2D row carries its mesh node's x, y, z. No row within 1 mm: refused, with
   the nearest printed row, its distance, how many rows the document prints per plate, and the GUI step. Never an
   interpolation.
+- Only the asked cases count: the export also holds the model's own result classes ("Alle UGT", ...), whose rows
+  are no case's and are left out (also from the count of rows a plate prints). A place is a member with SCIA's own
+  location label; when a plate node is printed under another element label for another case, that is named, not
+  merged (per element the values may differ). A place without a row for every asked case is said as a warning.
 - Units once, by the export parser (`llsm.scia.xmlio`): kN, kNm for members, kN/m, kNm/m for plates, the unit in
   every key of the answer.
 - A combination is summed only from a **key** the engineer gives (cases and factors) or when it is **Linear**. An
