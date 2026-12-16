@@ -104,7 +104,9 @@ def drive(panel, home: Path, run: Path, messages: list[str], report: dict) -> No
         (run / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
         # The panel's close, asked from here, did not always finish (2026-12-15, 2026-12-16; not looked into), and a
         # Tk call from this thread may itself block: the hard stop is armed first.
-        threading.Timer(CLOSE_GRACE_S, lambda: os._exit(0)).start()
+        stop = threading.Timer(CLOSE_GRACE_S, lambda: os._exit(0))
+        stop.daemon = True  # a clean close is not held up by it
+        stop.start()
         panel.root.after(0, panel._on_close)
 
 

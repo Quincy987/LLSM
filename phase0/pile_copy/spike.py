@@ -8,6 +8,8 @@ phase0/pile_copy/work (gitignored).
   python spike.py copy                           G1/G2: a copy of C2 at (3, 2) with its node, support, hinge and
                                                  beddings; A without, B with the plate's internal node at its head
   python spike.py calc                           G3: LIN + results export of the fixture, A and B; N per column
+  python spike.py refs                           members with a second section and on a second layer: which bytes
+                                                 of a member record name them
   python spike.py one                            everything in one run: C6 copies C1 with a head hinge added (G4),
                                                  C7 copies C2, C8 copies C2 outside the plate (control)
 """

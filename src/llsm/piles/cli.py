@@ -36,8 +36,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("model", help="Saved SCIA model (.esa): a path or a file name under Documents.")
     parser.add_argument("--like", required=True, help="Name of the pile to copy (a 1D member).")
     parser.add_argument("--at", required=True, action="append", type=_target,
-                        help="x,y in m of a new pile's head; repeat for more piles.")
-    parser.add_argument("--hinged", action="store_true", help="A hinge at each copy's head (rotations free).")
+                        help="x,y in m of a new pile's head; repeat for more piles. A negative x is written "
+                             "--at=-1.5,2 (else it reads as an option).")
+    parser.add_argument("--hinged", action="store_true", help="A hinge at each copy's head (rotations free) when the source pile has none there.")
     parser.add_argument("--write", action="store_true", help="Write the new file (default: show the copy only).")
     parser.add_argument("--out-dir", help="Folder for the new file (default: next to the model).")
     parser.add_argument("--json", action="store_true", help="Print the answer as JSON.")
