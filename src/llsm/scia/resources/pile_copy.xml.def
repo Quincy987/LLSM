@@ -1,0 +1,616 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+
+<def_project xmlns="http://www.scia.cz">
+   
+      <def_container id="{D3885EC4-BAE5-11D4-B3FA-00104BC3B531}" clsid="{D3885EC4-BAE5-11D4-B3FA-00104BC3B531}" progid="EP_DSG_Elements.EP_DataLayer.1" library="yes">
+      <def_table id="10A055D6-B1C0-4572-AEDF-721878960FE5" name="XML\default" type="vertical" clsid="{D3885EC4-BAE5-11D4-B3FA-00104BC3B531}" progid="EP_DSG_Elements.EP_DataLayer.1" size="4">
+
+         <def_property x="0" name="Name" type="string" id="{4364BC01-AAB7-11D4-B3D9-00104BC3B531}"/>
+
+
+         <def_property x="1" name="Comment" type="string" id="{30A0A548-B4F3-43F1-9164-DBB4DB8274ED}"/>
+
+
+         <def_property x="2" name="Structural model only" type="bool" flag="167772160" id="{B10E3C17-5025-4505-812D-324EF5283C0D}"/>
+
+
+         <def_property x="3" name="Current used activity" type="bool" flag="167772160" id="{215AFA19-2065-4D57-9C9C-C48B456ABD43}"/>
+
+      </def_table>
+   </def_container>
+   <def_container id="{2127A9B3-36BD-11D4-B337-00104BC3B531}" clsid="{2127A9B3-36BD-11D4-B337-00104BC3B531}" progid="CrossSection.EP_CrossSection.1" library="yes" hetero="yes">
+      <def_table id="AAF4BE8D-A1BA-4F17-A393-218E4462C3B6" name="XML\default" type="vertical" clsid="{0A7E48B4-C777-11D4-B415-00104BC3B531}" progid="EP_CrossSection.EP_.1" size="30">
+
+         <def_property x="0" name="Name" type="string" id="{4364BC01-AAB7-11D4-B3D9-00104BC3B531}"/>
+
+
+         <def_property x="1" name="Material" type="ref" flag="131072" id="{D90C21B4-C7A8-11D4-B415-00104BC3B531}">
+         <def_ref id="{77705284-EEB9-11D4-B450-00104BC3B531}" progid="EP_Material.EP_Material.1"/>
+         </def_property>
+
+
+         <def_property x="2" name="A" type="real" id="{D90C21B5-C7A8-11D4-B415-00104BC3B531}"/>
+
+
+         <def_property x="3" name="A@y" type="real" id="{D90C21B6-C7A8-11D4-B415-00104BC3B531}"/>
+
+
+         <def_property x="4" name="A@z" type="real" id="{D90C21B7-C7A8-11D4-B415-00104BC3B531}"/>
+
+
+         <def_property x="5" name="AL" type="real" id="{2DF68358-98EC-4D2E-BC55-AFACB6BBCC43}"/>
+
+
+         <def_property x="6" name="AD" type="real" id="{E6CDFB2C-6ABF-4348-A122-0F8FEA10F3E2}"/>
+
+
+         <def_property x="7" name="c@YUCS" type="real" id="{4635807A-E833-4163-AFA3-405222A444FC}"/>
+
+
+         <def_property x="8" name="c@ZUCS" type="real" id="{6FEB038B-C3C7-4C68-9D3F-BA0665015E9B}"/>
+
+
+         <def_property x="9" name="alpha" type="real" id="{15CEB17C-9A2C-4C00-AF10-087543287942}"/>
+
+
+         <def_property x="10" name="I@y" type="real" id="{D90C21B9-C7A8-11D4-B415-00104BC3B531}"/>
+
+
+         <def_property x="11" name="I@z" type="real" id="{D90C21BA-C7A8-11D4-B415-00104BC3B531}"/>
+
+
+         <def_property x="12" name="W@ely" type="real" id="{D90C21BC-C7A8-11D4-B415-00104BC3B531}"/>
+
+
+         <def_property x="13" name="W@elz" type="real" id="{D90C21BD-C7A8-11D4-B415-00104BC3B531}"/>
+
+
+         <def_property x="14" name="W@ply" type="real" id="{D90C21BE-C7A8-11D4-B415-00104BC3B531}"/>
+
+
+         <def_property x="15" name="W@plz" type="real" id="{D90C21BF-C7A8-11D4-B415-00104BC3B531}"/>
+
+
+         <def_property x="16" name="M@ply+" type="real" id="{8A99554B-B290-492E-AAC2-894F5A4323E4}"/>
+
+
+         <def_property x="17" name="M@ply-" type="real" id="{ED0761B9-4512-466E-A4BC-A3CDC81E2B74}"/>
+
+
+         <def_property x="18" name="M@plz+" type="real" id="{DC710B62-182E-4900-A55F-E42DFA61C249}"/>
+
+
+         <def_property x="19" name="M@plz-" type="real" id="{1DB0F5FE-803A-47D3-8A94-B3C2C37BB99A}"/>
+
+
+         <def_property x="20" name="d@y" type="real" id="{BB42BE84-981B-4B5A-8374-83B914FA4895}"/>
+
+
+         <def_property x="21" name="d@z" type="real" id="{0139B8E4-CC16-4DD5-8FF3-DF71B73112C3}"/>
+
+
+         <def_property x="22" name="I@t" type="real" id="{D90C21B8-C7A8-11D4-B415-00104BC3B531}"/>
+
+
+         <def_property x="23" name="I@w" type="real" id="{D90C21BB-C7A8-11D4-B415-00104BC3B531}"/>
+
+
+         <def_property x="24" name="beta@y" type="real" id="{C0BAB14A-3580-40BB-A2B2-1651F601A6CB}"/>
+
+
+         <def_property x="25" name="beta@z" type="real" id="{F826394F-118B-45A0-8145-8D968C3BEBA9}"/>
+
+      </def_table>
+   </def_container>
+   <def_container id="{39A7F468-A0D4-4DFF-8E5C-5843E1807D13}" clsid="{39A7F468-A0D4-4DFF-8E5C-5843E1807D13}" progid="EP_DSG_Elements.EP_StructNode.1">
+      <def_table id="B1A479D4-C299-4862-8A70-3BA1B0C684B0" name="XML\default" type="vertical" clsid="{39A7F468-A0D4-4DFF-8E5C-5843E1807D13}" progid="EP_DSG_Elements.EP_StructNode.1" size="4">
+
+         <def_property x="0" name="Name" type="string" id="{4364BC01-AAB7-11D4-B3D9-00104BC3B531}"/>
+
+
+         <def_property x="1" name="Coord X" type="param" flag="33619968" id="{C1DD759A-4291-481B-B819-92E3AA9E04B7}"/>
+
+
+         <def_property x="2" name="Coord Y" type="param" flag="33619968" id="{A84A15AC-FEC2-4C27-84B4-CFA676615934}"/>
+
+
+         <def_property x="3" name="Coord Z" type="param" flag="33619968" id="{1017EA1E-F76B-4D4B-8A4C-7E58FDED1B02}"/>
+
+      </def_table>
+   </def_container>
+   <def_container id="{ECB5D684-7357-11D4-9F6C-00104BC3B443}" clsid="{ECB5D684-7357-11D4-9F6C-00104BC3B443}" progid="EP_DSG_Elements.EP_Beam.1">
+      <def_table id="C0A38299-A246-4843-AECC-EBEE7CEFD582" name="XML\default" type="vertical" clsid="{ECB5D684-7357-11D4-9F6C-00104BC3B443}" progid="EP_DSG_Elements.EP_Beam.1" size="7">
+
+         <def_property x="0" name="Name" type="string" id="{4364BC01-AAB7-11D4-B3D9-00104BC3B531}"/>
+
+
+         <def_property x="1" name="Layer" type="ref" flag="131072" id="{35E4A750-E358-11D4-AE4C-000000000000}">
+         <def_ref id="{D3885EC4-BAE5-11D4-B3FA-00104BC3B531}" progid="EP_DSG_Elements.EP_DataLayer.1"/>
+         </def_property>
+
+
+         <def_property x="2" name="Beg. node" type="ref" flag="131072" id="{771CB578-EB31-4374-93CA-632E3A6BF147}">
+         <def_ref id="{39A7F468-A0D4-4DFF-8E5C-5843E1807D13}" progid="EP_DSG_Elements.EP_StructNode.1"/>
+         </def_property>
+
+
+         <def_property x="3" name="End node" type="ref" flag="131072" id="{275774D1-1C02-401A-9521-55B87438C694}">
+         <def_ref id="{39A7F468-A0D4-4DFF-8E5C-5843E1807D13}" progid="EP_DSG_Elements.EP_StructNode.1"/>
+         </def_property>
+
+
+         <def_property x="4" name="Cross-section" type="ref" flag="131072" id="{BAE6D941-E0C7-11D4-AE46-000000000000}">
+         <def_ref id="{2127A9B3-36BD-11D4-B337-00104BC3B531}" progid="CrossSection.EP_CrossSection.1"/>
+         </def_property>
+
+
+         <def_property x="5" name="ez" type="param" flag="33619968" id="{4BC86268-EB4C-4880-AD61-7247F7B4CBD8}"/>
+
+
+         <def_property x="6" name="LCS Rotation" type="param" flag="33619968" id="{53958BB1-3582-4467-8007-B06C5A047327}"/>
+
+      </def_table>
+   </def_container>
+   <def_container id="{1CBCA4DE-355B-40F7-A91D-8EFD26A6404D}" clsid="{1CBCA4DE-355B-40F7-A91D-8EFD26A6404D}" progid="DataAddSupport.EP_PointSupportPoint.1">
+      <def_table id="C32168B2-FDF9-4E8E-8AE7-DE29D9FEC4E4" name="XML\default" type="vertical" clsid="{1CBCA4DE-355B-40F7-A91D-8EFD26A6404D}" progid="DataAddSupport.EP_PointSupportPoint.1" size="19">
+
+         <def_property x="0" name="Name" type="string" id="{4364BC01-AAB7-11D4-B3D9-00104BC3B531}"/>
+
+
+         <def_property x="1" name="Reference Table" type="table" id="{8F96D00B-2125-411D-9218-EF0038D0056F}">
+         <def_subtable size="4" type="vertical">
+         <def_property x="0" name="Member Type" type="string" id="{3334884C-E566-404D-A135-4093CC88257D}"/>
+
+         <def_property x="1" name="Member Type Name" type="string" readonly="yes" id="{FF14758E-BC03-4650-88B5-5EA8F1016952}"/>
+
+         <def_property x="2" name="Member Id" type="integer" id="{DD496603-20BD-4CF1-8C72-351306D89D08}"/>
+
+         <def_property x="3" name="Member Name" type="string" id="{66D67076-ED1C-44EC-BA07-93E993F493CB}"/>
+
+         </def_subtable>
+         </def_property>
+
+
+         <def_property x="2" name="Constraint" type="enum" id="{9D88BD1D-EEE0-4EA9-ABAF-296CCD9CB1C2}">
+         <def_enum size="4">
+         <it_enum v="0" t="Fixed"/>
+         <it_enum v="1" t="Hinged"/>
+         <it_enum v="2" t="Sliding"/>
+         <it_enum v="3" t="Custom"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="3" name="Type" type="enum" flag="262144" id="{7C7589CA-C90C-11D4-A46A-00C06C542707}">
+         <def_enum size="2">
+         <it_enum v="0" t="Standard"/>
+         <it_enum v="2" t="Column"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="4" name="X" type="enum" flag="262144" id="{49F8018F-A4E5-11D4-A43A-000000000000}">
+         <def_enum size="3">
+         <it_enum v="0" t="Free"/>
+         <it_enum v="1" t="Rigid"/>
+         <it_enum v="2" t="Flexible"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="5" name="Stiffness X" type="param" flag="33619968" id="{49F80190-A4E5-11D4-A43A-000000000000}"/>
+
+
+         <def_property x="6" name="Y" type="enum" flag="262144" id="{49F80192-A4E5-11D4-A43A-000000000000}">
+         <def_enum size="3">
+         <it_enum v="0" t="Free"/>
+         <it_enum v="1" t="Rigid"/>
+         <it_enum v="2" t="Flexible"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="7" name="Stiffness Y" type="param" flag="33619968" id="{49F80193-A4E5-11D4-A43A-000000000000}"/>
+
+
+         <def_property x="8" name="Z" type="enum" flag="262144" id="{49F80195-A4E5-11D4-A43A-000000000000}">
+         <def_enum size="3">
+         <it_enum v="0" t="Free"/>
+         <it_enum v="1" t="Rigid"/>
+         <it_enum v="2" t="Flexible"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="9" name="Stiffness Z" type="param" flag="33619968" id="{49F80196-A4E5-11D4-A43A-000000000000}"/>
+
+
+         <def_property x="10" name="Rx" type="enum" flag="262144" id="{49F80198-A4E5-11D4-A43A-000000000000}">
+         <def_enum size="3">
+         <it_enum v="0" t="Free"/>
+         <it_enum v="1" t="Rigid"/>
+         <it_enum v="2" t="Flexible"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="11" name="Stiffness Rx" type="param" flag="33619968" id="{49F80199-A4E5-11D4-A43A-000000000000}"/>
+
+
+         <def_property x="12" name="Ry" type="enum" flag="262144" id="{49F8019B-A4E5-11D4-A43A-000000000000}">
+         <def_enum size="3">
+         <it_enum v="0" t="Free"/>
+         <it_enum v="1" t="Rigid"/>
+         <it_enum v="2" t="Flexible"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="13" name="Stiffness Ry" type="param" flag="33619968" id="{49F8019C-A4E5-11D4-A43A-000000000000}"/>
+
+
+         <def_property x="14" name="Rz" type="enum" flag="262144" id="{49F8019E-A4E5-11D4-A43A-000000000000}">
+         <def_enum size="3">
+         <it_enum v="0" t="Free"/>
+         <it_enum v="1" t="Rigid"/>
+         <it_enum v="2" t="Flexible"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="15" name="Stiffness Rz" type="param" flag="33619968" id="{49F8019F-A4E5-11D4-A43A-000000000000}"/>
+
+
+         <def_property x="16" name="Default size" type="param" flag="33619968" id="{2908BF72-BA33-4E5D-8166-043D464FB8DB}"/>
+
+
+         <def_property x="17" name="System" type="enum" id="{ACC6FEC0-B7FC-11D4-ADD9-000000000000}">
+         <def_enum size="2">
+         <it_enum v="0" t="GCS"/>
+         <it_enum v="1" t="LCS of node"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="18" name="Angle [deg]" type="string" id="{7C7589CE-C90C-11D4-A46A-00C06C542707}"/>
+
+      </def_table>
+   </def_container>
+   <def_container id="{56DE8D92-C9D3-11D4-A46B-00C06C542707}" clsid="{56DE8D92-C9D3-11D4-A46B-00C06C542707}" progid="DataAddScia.EP_Hinge.1">
+      <def_table id="DEED8AA5-977E-4D07-B13F-985BF2AB9A65" name="XML\default" type="vertical" clsid="{56DE8D92-C9D3-11D4-A46B-00C06C542707}" progid="DataAddScia.EP_Hinge.1" size="19">
+
+         <def_property x="0" name="Name" type="string" id="{4364BC01-AAB7-11D4-B3D9-00104BC3B531}"/>
+
+
+         <def_property x="1" name="Reference Table" type="table" id="{8F96D00B-2125-411D-9218-EF0038D0056F}">
+         <def_subtable size="4" type="vertical">
+         <def_property x="0" name="Member Type" type="string" id="{3334884C-E566-404D-A135-4093CC88257D}"/>
+
+         <def_property x="1" name="Member Type Name" type="string" readonly="yes" id="{FF14758E-BC03-4650-88B5-5EA8F1016952}"/>
+
+         <def_property x="2" name="Member Id" type="integer" id="{DD496603-20BD-4CF1-8C72-351306D89D08}"/>
+
+         <def_property x="3" name="Member Name" type="string" id="{66D67076-ED1C-44EC-BA07-93E993F493CB}"/>
+
+         </def_subtable>
+         </def_property>
+
+
+         <def_property x="2" name="Position" type="enum" id="{9F02C1E2-5BA6-4F86-BA1D-7DE57A5BA67E}">
+         <def_enum size="3">
+         <it_enum v="0" t="Begin"/>
+         <it_enum v="1" t="End"/>
+         <it_enum v="2" t="Both"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="3" name="ux" type="enum" flag="262144" id="{9F02C1D0-5BA6-4F86-BA1D-7DE57A5BA67E}">
+         <def_enum size="3">
+         <it_enum v="0" t="Free"/>
+         <it_enum v="1" t="Rigid"/>
+         <it_enum v="2" t="Flexible"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="4" name="Stiff - ux" type="param" flag="33619968" id="{9F02C1D1-5BA6-4F86-BA1D-7DE57A5BA67E}"/>
+
+
+         <def_property x="5" name="uy" type="enum" flag="262144" id="{9F02C1D3-5BA6-4F86-BA1D-7DE57A5BA67E}">
+         <def_enum size="3">
+         <it_enum v="0" t="Free"/>
+         <it_enum v="1" t="Rigid"/>
+         <it_enum v="2" t="Flexible"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="6" name="Stiff - uy" type="param" flag="33619968" id="{9F02C1D4-5BA6-4F86-BA1D-7DE57A5BA67E}"/>
+
+
+         <def_property x="7" name="uz" type="enum" flag="262144" id="{9F02C1D6-5BA6-4F86-BA1D-7DE57A5BA67E}">
+         <def_enum size="3">
+         <it_enum v="0" t="Free"/>
+         <it_enum v="1" t="Rigid"/>
+         <it_enum v="2" t="Flexible"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="8" name="Stiff - uz" type="param" flag="33619968" id="{9F02C1D7-5BA6-4F86-BA1D-7DE57A5BA67E}"/>
+
+
+         <def_property x="9" name="fix" type="enum" flag="262144" id="{9F02C1D9-5BA6-4F86-BA1D-7DE57A5BA67E}">
+         <def_enum size="3">
+         <it_enum v="0" t="Free"/>
+         <it_enum v="1" t="Rigid"/>
+         <it_enum v="2" t="Flexible"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="10" name="Stiff - fix" type="param" flag="33619968" id="{9F02C1DA-5BA6-4F86-BA1D-7DE57A5BA67E}"/>
+
+
+         <def_property x="11" name="fiy" type="enum" flag="262144" id="{9F02C1DC-5BA6-4F86-BA1D-7DE57A5BA67E}">
+         <def_enum size="3">
+         <it_enum v="0" t="Free"/>
+         <it_enum v="1" t="Rigid"/>
+         <it_enum v="2" t="Flexible"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="12" name="Stiff - fiy" type="param" flag="33619968" id="{9F02C1DD-5BA6-4F86-BA1D-7DE57A5BA67E}"/>
+
+
+         <def_property x="13" name="fiz" type="enum" flag="262144" id="{9F02C1DF-5BA6-4F86-BA1D-7DE57A5BA67E}">
+         <def_enum size="3">
+         <it_enum v="0" t="Free"/>
+         <it_enum v="1" t="Rigid"/>
+         <it_enum v="2" t="Flexible"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="14" name="Stiff - fiz" type="param" flag="33619968" id="{9F02C1E0-5BA6-4F86-BA1D-7DE57A5BA67E}"/>
+
+      </def_table>
+   </def_container>
+   <def_container id="{2C78B173-A1D3-11D4-A433-000000000000}" clsid="{2C78B173-A1D3-11D4-A433-000000000000}" progid="DataLibScia.EP_NonLinearFunction.1" library="yes">
+      <def_table id="EE4128E8-4FDC-4222-BC0D-2BA1932F3FA8" name="XML\default" type="vertical" clsid="{2C78B173-A1D3-11D4-A433-000000000000}" progid="DataLibScia.EP_NonLinearFunction.1" size="6">
+
+         <def_property x="0" name="Type" type="enum" id="{002E80F4-A296-11D4-A434-000000000000}">
+         <def_enum size="3">
+         <it_enum v="0" t="Translation"/>
+         <it_enum v="1" t="Rotation"/>
+         <it_enum v="2" t="Nonlinear subsoil"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="1" name="Positive end" type="enum" id="{002E80F5-A296-11D4-A434-000000000000}">
+         <def_enum size="3">
+         <it_enum v="0" t="Rigid"/>
+         <it_enum v="1" t="Free"/>
+         <it_enum v="2" t="Flexible"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="2" name="Negative end" type="enum" id="{002E80F6-A296-11D4-A434-000000000000}">
+         <def_enum size="3">
+         <it_enum v="0" t="Rigid"/>
+         <it_enum v="1" t="Free"/>
+         <it_enum v="2" t="Flexible"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="3" name="u / F" type="real2" id="{002E80F3-A296-11D4-A434-000000000000}"/>
+
+
+         <def_property x="4" name="fi / M" type="real2" id="{0879C610-BD5B-11D4-A45A-00C06C542707}"/>
+
+
+         <def_property x="5" name="u / F" type="real2" id="{FAF49E68-488C-4E7C-8F31-DF6D19A92A40}"/>
+
+      </def_table>
+   </def_container>
+   <def_container id="{61FC64DE-5B75-4074-BF61-DA1AAA0A194C}" clsid="{61FC64DE-5B75-4074-BF61-DA1AAA0A194C}" progid="DataAddSupport.EP_LineSupportLine.1">
+      <def_table id="F1872059-F8EE-4009-8094-18C23FDC874D" name="XML\default" type="vertical" clsid="{61FC64DE-5B75-4074-BF61-DA1AAA0A194C}" progid="DataAddSupport.EP_LineSupportLine.1" size="31">
+
+         <def_property x="0" name="Reference Table" type="table" id="{8F96D00B-2125-411D-9218-EF0038D0056F}">
+         <def_subtable size="4" type="vertical">
+         <def_property x="0" name="Member Type" type="string" id="{3334884C-E566-404D-A135-4093CC88257D}"/>
+
+         <def_property x="1" name="Member Type Name" type="string" readonly="yes" id="{FF14758E-BC03-4650-88B5-5EA8F1016952}"/>
+
+         <def_property x="2" name="Member Id" type="integer" id="{DD496603-20BD-4CF1-8C72-351306D89D08}"/>
+
+         <def_property x="3" name="Member Name" type="string" id="{66D67076-ED1C-44EC-BA07-93E993F493CB}"/>
+
+         </def_subtable>
+         </def_property>
+
+
+         <def_property x="1" name="Constraint" type="enum" id="{9D88BD1D-EEE0-4EA9-ABAF-296CCD9CB1C2}">
+         <def_enum size="4">
+         <it_enum v="0" t="Fixed"/>
+         <it_enum v="1" t="Hinged"/>
+         <it_enum v="2" t="Sliding"/>
+         <it_enum v="3" t="Custom"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="2" name="Type" type="enum" flag="262144" id="{7C7589CA-C90C-11D4-A46A-00C06C542707}">
+         <def_enum size="3">
+         <it_enum v="0" t="Line"/>
+         <it_enum v="1" t="Foundation strip"/>
+         <it_enum v="2" t="Wall"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="3" name="X" type="enum" flag="262144" id="{49F8018F-A4E5-11D4-A43A-000000000000}">
+         <def_enum size="8">
+         <it_enum v="0" t="Free"/>
+         <it_enum v="1" t="Rigid"/>
+         <it_enum v="2" t="Flexible"/>
+         <it_enum v="3" t="Rigid press only"/>
+         <it_enum v="4" t="Rigid tension only"/>
+         <it_enum v="5" t="Flexible press only"/>
+         <it_enum v="6" t="Flexible tension only"/>
+         <it_enum v="7" t="Nonlinear"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="4" name="Stiffness X" type="param" flag="33619968" id="{49F80190-A4E5-11D4-A43A-000000000000}"/>
+
+
+         <def_property x="5" name="Y" type="enum" flag="262144" id="{49F80192-A4E5-11D4-A43A-000000000000}">
+         <def_enum size="8">
+         <it_enum v="0" t="Free"/>
+         <it_enum v="1" t="Rigid"/>
+         <it_enum v="2" t="Flexible"/>
+         <it_enum v="3" t="Rigid press only"/>
+         <it_enum v="4" t="Rigid tension only"/>
+         <it_enum v="5" t="Flexible press only"/>
+         <it_enum v="6" t="Flexible tension only"/>
+         <it_enum v="7" t="Nonlinear"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="6" name="Stiffness Y" type="param" flag="33619968" id="{49F80193-A4E5-11D4-A43A-000000000000}"/>
+
+
+         <def_property x="7" name="Z" type="enum" flag="262144" id="{49F80195-A4E5-11D4-A43A-000000000000}">
+         <def_enum size="8">
+         <it_enum v="0" t="Free"/>
+         <it_enum v="1" t="Rigid"/>
+         <it_enum v="2" t="Flexible"/>
+         <it_enum v="3" t="Rigid press only"/>
+         <it_enum v="4" t="Rigid tension only"/>
+         <it_enum v="5" t="Flexible press only"/>
+         <it_enum v="6" t="Flexible tension only"/>
+         <it_enum v="7" t="Nonlinear"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="8" name="Stiffness Z" type="param" flag="33619968" id="{49F80196-A4E5-11D4-A43A-000000000000}"/>
+
+
+         <def_property x="9" name="Rx" type="enum" flag="262144" id="{49F80198-A4E5-11D4-A43A-000000000000}">
+         <def_enum size="4">
+         <it_enum v="0" t="Free"/>
+         <it_enum v="1" t="Rigid"/>
+         <it_enum v="2" t="Flexible"/>
+         <it_enum v="7" t="Nonlinear"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="10" name="Stiffness Rx" type="param" flag="33619968" id="{49F80199-A4E5-11D4-A43A-000000000000}"/>
+
+
+         <def_property x="11" name="Ry" type="enum" flag="262144" id="{49F8019B-A4E5-11D4-A43A-000000000000}">
+         <def_enum size="4">
+         <it_enum v="0" t="Free"/>
+         <it_enum v="1" t="Rigid"/>
+         <it_enum v="2" t="Flexible"/>
+         <it_enum v="7" t="Nonlinear"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="12" name="Stiffness Ry" type="param" flag="33619968" id="{49F8019C-A4E5-11D4-A43A-000000000000}"/>
+
+
+         <def_property x="13" name="Rz" type="enum" flag="262144" id="{49F8019E-A4E5-11D4-A43A-000000000000}">
+         <def_enum size="4">
+         <it_enum v="0" t="Free"/>
+         <it_enum v="1" t="Rigid"/>
+         <it_enum v="2" t="Flexible"/>
+         <it_enum v="7" t="Nonlinear"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="14" name="Stiffness Rz" type="param" flag="33619968" id="{49F8019F-A4E5-11D4-A43A-000000000000}"/>
+
+
+         <def_property x="15" name="Function X" type="ref" flag="131072" id="{49F80191-A4E5-11D4-A43A-000000000000}">
+         <def_ref id="{2C78B173-A1D3-11D4-A433-000000000000}" progid="DataLibScia.EP_NonLinearFunction.1"/>
+         </def_property>
+
+
+         <def_property x="16" name="Function Y" type="ref" flag="131072" id="{49F80194-A4E5-11D4-A43A-000000000000}">
+         <def_ref id="{2C78B173-A1D3-11D4-A433-000000000000}" progid="DataLibScia.EP_NonLinearFunction.1"/>
+         </def_property>
+
+
+         <def_property x="17" name="Function Z" type="ref" flag="131072" id="{49F80197-A4E5-11D4-A43A-000000000000}">
+         <def_ref id="{2C78B173-A1D3-11D4-A433-000000000000}" progid="DataLibScia.EP_NonLinearFunction.1"/>
+         </def_property>
+
+
+         <def_property x="18" name="Function Rx" type="ref" flag="131072" id="{49F8019A-A4E5-11D4-A43A-000000000000}">
+         <def_ref id="{2C78B173-A1D3-11D4-A433-000000000000}" progid="DataLibScia.EP_NonLinearFunction.1"/>
+         </def_property>
+
+
+         <def_property x="19" name="Function Ry" type="ref" flag="131072" id="{49F8019D-A4E5-11D4-A43A-000000000000}">
+         <def_ref id="{2C78B173-A1D3-11D4-A433-000000000000}" progid="DataLibScia.EP_NonLinearFunction.1"/>
+         </def_property>
+
+
+         <def_property x="20" name="Function Rz" type="ref" flag="131072" id="{49F801A0-A4E5-11D4-A43A-000000000000}">
+         <def_ref id="{2C78B173-A1D3-11D4-A433-000000000000}" progid="DataLibScia.EP_NonLinearFunction.1"/>
+         </def_property>
+
+
+         <def_property x="21" name="System" type="enum" id="{ACC6FEC0-B7FC-11D4-ADD9-000000000000}">
+         <def_enum size="2">
+         <it_enum v="0" t="GCS"/>
+         <it_enum v="1" t="LCS"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="22" name="Coord. definition" type="enum" id="{EDA4B5AB-8A80-11D4-A414-000000000000}">
+         <def_enum size="2">
+         <it_enum v="0" t="Abso"/>
+         <it_enum v="1" t="Rela"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="23" name="Extent" type="enum" id="{E360E1BB-587D-46A8-B387-A039F5497011}">
+         <def_enum size="2">
+         <it_enum v="0" t="full"/>
+         <it_enum v="1" t="span"/>
+         </def_enum>
+         </def_property>
+
+
+         <def_property x="24" name="Position x1" type="param" flag="33619968" id="{EDA4B5AE-8A80-11D4-A414-000000000000}"/>
+
+
+         <def_property x="25" name="Position x2" type="param" flag="33619968" id="{F68C16F0-8E6D-11D4-A419-000000000000}"/>
+
+
+         <def_property x="26" name="Origin" type="enum" id="{EDA4B5AA-8A80-11D4-A414-000000000000}">
+         <def_enum size="2">
+         <it_enum v="0" t="From start"/>
+         <it_enum v="1" t="From end"/>
+         </def_enum>
+         </def_property>
+
+      </def_table>
+   </def_container>
+</def_project>

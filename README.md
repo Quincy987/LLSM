@@ -10,7 +10,7 @@ Inspired by VibeModel (the Revit equivalent, internal).
 
 Every release and what it changed: [`CHANGELOG.md`](CHANGELOG.md).
 
-- ✅ **Build a model from a chat** (chat → ADM model → SCIA with a mesh): chat panel, CLI and an MCP server (38 tools in the panel, 39 in the legacy stdio flow), Claude Code / API / OpenAI / Gemini / local backends. Every backend uses the same server, so the same tools and instructions. [`docs/06-phase0-results.md`](docs/06-phase0-results.md)
+- ✅ **Build a model from a chat** (chat → ADM model → SCIA with a mesh): chat panel, CLI and an MCP server (41 tools in the panel, 42 in the legacy stdio flow), Claude Code / API / OpenAI / Gemini / local backends. Every backend uses the same server, so the same tools and instructions. [`docs/06-phase0-results.md`](docs/06-phase0-results.md)
 - ✅ **Calculate a chat-built model and read the forces back**: pushed into a copy of LLSM's start model (`llsm start-model <template.esa>`, once per computer), a saved copy is calculated by SCIA's batch program while SCIA stays open; about 30 s for a small model, 150 s for 200 members with 10 load cases. Materials take their stiffness and weight from SCIA's library by grade (C30/37, S235); a beam on a pin and rollers is held against twisting by LLSM, a real mechanism is refused. Forces and deflections per member at its ends and extremes. [`docs/verify/calc-run.md`](docs/verify/calc-run.md)
 - ✅ **Beddings on a saved model** (v0.3.6): soil layers onto the piles, a checked new file next to the model. [`docs/verify/phase1-bedding.md`](docs/verify/phase1-bedding.md)
 - ✅ **Pilot readiness** (v0.3.7): LLSM only manages the SCIA it started, `install.cmd`, `llsm diagnose`. [`docs/verify/phase2-pilot.md`](docs/verify/phase2-pilot.md)
@@ -18,6 +18,7 @@ Every release and what it changed: [`CHANGELOG.md`](CHANGELOG.md).
 - ✅ **Results report of a saved model** (v0.3.12): SCIA's own engineering report as PDF, checked for results. [`docs/verify/report.md`](docs/verify/report.md)
 - ✅ **What is in a saved model** (v0.3.22): combinations with their factor per load case, result classes, point supports, hinges, line hinges, line supports along piles and the loads per case, read from the file without SCIA. [`docs/verify/model-contents.md`](docs/verify/model-contents.md)
 - ✅ **Move a saved model** with its supports and loads by a vector in m: a checked new file next to the model; a model holding objects LLSM cannot move is refused, named. [`docs/verify/model-move.md`](docs/verify/model-move.md)
+- ✅ **Copy a pile of a saved model** to new places with its beddings, end supports and hinges: a new file, each copy checked against its source. Models whose members carry SCIA's buckling data are refused (both real models measured). [`docs/verify/pile-copy.md`](docs/verify/pile-copy.md)
 - ✅ **Traffic by the toetsmodel's rules** (v0.3.13, v0.3.14): LM1 per notional lane at the plaatbruggen toetsmodel's positions, from a plain request that names the file. [`docs/verify/phase4-traffic-rules.md`](docs/verify/phase4-traffic-rules.md)
 - ✅ **Model builder fixes** (v0.3.15): a load case takes its action type from its group, duplicate names are refused. [`docs/verify/builder-rules.md`](docs/verify/builder-rules.md)
 - ✅ **Locally hosted models** (v0.3.19, v0.3.23): a local server's models are listed under Switch Model, a local chat has the same SCIA tools as Claude Code (it can edit the model it built and work on saved models), and a 35B model builds simple beam models; 7B models do not. [`docs/verify/local-models.md`](docs/verify/local-models.md), [`docs/verify/tool-parity.md`](docs/verify/tool-parity.md)
@@ -192,6 +193,19 @@ The first shows what moves, what follows the nodes and the extent before and aft
 
 ---
 
+## Copy a pile in an existing model
+
+Copy a pile of a saved model to new places: the same length, direction, section and layer, with copies of its beddings, the supports in its end nodes and its hinges. Each target is the x, y of a new head. In the chat: "Kun je twee palen toevoegen op x = 3, y = 2 en x = 1,5, y = 1 met dezelfde lengte, doorsnede, beddingen en opleggingen als paal C2?". Without a chat:
+
+```powershell
+.venv\Scripts\llsm pile-copy brugdek.esa --like C2 --at 3,2 --at 1.5,1
+.venv\Scripts\llsm pile-copy brugdek.esa --like C2 --at 3,2 --at 1.5,1 --write
+```
+
+`--hinged` adds a hinge at each copy's head (rotations free) when the source has none. The write makes a new `<model>_llsm-NN.esa` with SCIA's batch tool (SCIA closed) and compares every new record with its source: only ids and place may differ, and nothing else in the model may change. A new head must lie inside a horizontal plate (that is what connects it); loads on the pile are not copied. A pile with a member type (column, beam) the XML cannot write, and a model with openings in plates, are refused. A model whose members carry SCIA's buckling data is refused: writing a member through the batch tool removed them all on the kademuur, and the copy could not have them. Details: `docs/verify/pile-copy.md`.
+
+---
+
 ## Results report of an existing model
 
 Print the engineering report stored in a saved SCIA model (SCIA's own report: tables, units, pictures) as PDF, and check that it really holds results. SCIA prints from a copy; the model is never changed. Close SCIA first; a print takes a few minutes per format.
@@ -242,6 +256,7 @@ LLSM/
 │   │   ├── model_lookup.py     # find a saved model by its file name
 │   │   └── output_files.py     # where an updated model goes (<model>_llsm-NN.esa)
 │   ├── bedding/                # soil beddings onto the piles of a saved model
+│   ├── piles/                  # copy a pile of a saved model to new places
 │   ├── moving_load/            # one load case per vehicle position on a saved model
 │   ├── traffic_rules/          # the toetsmodel's lane and position rules mapped onto a deck
 │   │   └── _toetsmodel/        # vendored from the plaatbruggen toetsmodel (UPSTREAM.md)
@@ -281,7 +296,7 @@ LLSM/
 
 What was tested, and how, per phase: [`docs/verify/`](docs/verify/) (route spike, beddings, pilot, moving load, traffic rules, report, builder rules, chat formatting).
 
-## Current tool surface (38 tools; 39 with `close_scia` in the legacy stdio flow)
+## Current tool surface (41 tools; 42 with `close_scia` in the legacy stdio flow)
 
 One list, defined once in `src/llsm/server_tools/` and offered by the MCP server to every backend: Claude Code, the Anthropic API, OpenAI, Gemini and local models.
 
@@ -299,6 +314,7 @@ One list, defined once in `src/llsm/server_tools/` and offered by the MCP server
 - **What is in a saved model**: `model_contents` (read-only)
 - **Factors in the engineer's combinations of a saved model**: `combination_factors_preview`, `combination_factors_apply`, `combination_factors_status` (Envelope and Linear combinations; a new `<model>_llsm-NN.esa`, read back; also `llsm combinations`)
 - **Move a saved model**: `model_move_preview`, `model_move_apply`, `model_move_status` (nodes and free surface loads moved, the rest follows the nodes; a new `<model>_llsm-NN.esa`, read back; also `llsm move`)
+- **Copy a pile of a saved model**: `pile_copy_preview`, `pile_copy_apply`, `pile_copy_status` (member, beddings, end supports and hinges; each copy checked against its source; a new `<model>_llsm-NN.esa`; also `llsm pile-copy`)
 
 Names are unique per model: an `add_*` with a name that already exists is refused and adds nothing.
 
