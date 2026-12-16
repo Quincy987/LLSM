@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from xml.sax.saxutils import quoteattr
 
-from .esa_xml import LOADS_DEF_FILE, MOVE_DEF_FILE, RESULT_CLASSES_DEF_FILE
+from .esa_xml import LOADS_DEF_FILE, MOVE_DEF_FILE, PILE_COPY_DEF_FILE, RESULT_CLASSES_DEF_FILE
 
 RELATION = {"standard": 0, "exclusive": 1, "together": 2}
 VARIABLE = 1  # load group "Load" and load case "Action type": 0 permanent, 1 variable
@@ -25,6 +25,12 @@ _GROUPS = ("{F9D4AA72-49D5-11D4-A3CF-000000000000}", "DataSetScia.EP_LoadGroup.1
 _CASES = ("{0908D21F-481F-11D4-AB84-00C06C452330}", "DataSetScia.EP_LoadCase.1", "CA2AF6CC-B980-4C45-AFE3-85EC125810E8")
 _FREE = ("{E03984FC-B420-4C03-8D2F-72EA2FAB147D}", "DataAddLoad.EP_PointForceFree.1", "9C68624A-8E5C-47BD-A150-2AEC783D8A93")
 _NODES = ("{39A7F468-A0D4-4DFF-8E5C-5843E1807D13}", "EP_DSG_Elements.EP_StructNode.1", "B1A479D4-C299-4862-8A70-3BA1B0C684B0")
+_MEMBERS = ("{ECB5D684-7357-11D4-9F6C-00104BC3B443}", "EP_DSG_Elements.EP_Beam.1", "C0A38299-A246-4843-AECC-EBEE7CEFD582")
+_POINT_SUPPORTS = ("{1CBCA4DE-355B-40F7-A91D-8EFD26A6404D}", "DataAddSupport.EP_PointSupportPoint.1",
+                   "C32168B2-FDF9-4E8E-8AE7-DE29D9FEC4E4")
+_HINGES = ("{56DE8D92-C9D3-11D4-A46B-00C06C542707}", "DataAddScia.EP_Hinge.1", "DEED8AA5-977E-4D07-B13F-985BF2AB9A65")
+_LINE_SUPPORTS = ("{61FC64DE-5B75-4074-BF61-DA1AAA0A194C}", "DataAddSupport.EP_LineSupportLine.1",
+                  "F1872059-F8EE-4009-8094-18C23FDC874D")
 _SURFACE = ("{3E5FFA16-D1A4-4589-AD5A-4A0FC555E8B8}", "DataAddLoad.EP_SurfaceForceFree.1", "3BA95345-687F-4D1A-8BDB-462EAF38C865")
 _ON_BEAM = ("{BC16B3C2-F464-11D4-94D3-000000000000}", "DataAddLoad.EP_PointForceLine.1", "D7DC5706-2FCC-434E-9E37-8C0D0156F034")
 _COMBINATIONS = ("{C0FBF7E1-4A71-11D4-AB86-00C06C452330}", "DataSetSciaTom.EP_LoadCombi.1", "9F5CF12B-1690-400E-8030-62B13CE4E579")
@@ -463,4 +469,136 @@ def build_move_update(nodes: list[tuple[str, tuple[float, float, float]]], surfa
                 f'<p7 v="{factor_text(s.q2)}"/>', f'<p8 v="{factor_text(s.q3)}"/>', _value(9, s.validity),
                 _value(10, 0), _value(11, s.system), _value(12, s.location), _corners(13, s.corners, _exact)])
             for i, s in enumerate(surfaces)]))
+    return _document(parts, def_name)
+
+
+# --- pile copy -----------------------------------------------------------------------------------------------
+
+KIND = {"free": 0, "rigid": 1, "flexible": 2}
+_SYSTEM = {"GCS": 0, "LCS of node": 1}
+_POSITION = {"begin": 0, "end": 1, "both": 2}
+
+
+@dataclass(frozen=True)
+class Freedoms:
+    """Six (kind, stiffness) pairs, kind as SCIA's enum (0 free, 1 rigid, 2 flexible), stiffness in SI."""
+
+    values: tuple[tuple[int, float], ...]
+
+    @classmethod
+    def read(cls, freedoms) -> "Freedoms":
+        """From the contents reader's freedoms (kind 'free' / 'rigid' / 'flexible')."""
+        values = tuple((KIND[f.kind], float(f.stiffness or 0.0)) for f in freedoms)
+        if len(values) != 6:
+            raise ValueError(f"{len(values)} freedoms, expected 6")
+        return cls(values)
+
+    def cells(self, first: int) -> list[str]:
+        out = []
+        for k, (kind, stiffness) in enumerate(self.values):
+            out.append(_value(first + 2 * k, kind))
+            if kind == 2:
+                out.append(f'<p{first + 2 * k + 1} v="{factor_text(stiffness)}"/>')
+        return out
+
+
+@dataclass(frozen=True)
+class PileRow:
+    """One new pile: its two nodes, the member between them, and the copies of what hangs on it."""
+
+    member: str
+    head: tuple[str, tuple[float, float, float]]
+    foot: tuple[str, tuple[float, float, float]]
+    head_is_end: bool
+    section: str
+    layer: str
+    supports: tuple[tuple[str, str, str, Freedoms], ...] = ()  # (name, "head" / "foot", system, freedoms)
+    hinges: tuple[tuple[str, str, Freedoms], ...] = ()  # (name, position begin / end / both, freedoms)
+    beddings: tuple[tuple[str, float, float, float, float], ...] = ()  # (name, x1, x2, k_y, k_z), relative
+
+
+def _node_reference(index: int, object_id: int, node_name: str) -> str:
+    return f"""<p{index} t="">
+             <h>
+               <h0 t="Member Type"/>
+               <h1 t="Member Type Name"/>
+               <h2 t="Member Id"/>
+               <h3 t="Member Name"/>
+             </h>
+             <row id="0">
+               <p0 v="{_NODES[0]}"/>
+               <p1 v="{_NODES[1]}"/>
+               <p2 v="{object_id}"/>
+               <p3 v={quoteattr(node_name)}/>
+             </row>
+           </p{index}>"""
+
+
+def _constraint(f: Freedoms) -> int:
+    kinds = [k for k, _ in f.values]
+    if kinds == [1] * 6:
+        return 0  # Fixed
+    if kinds == [1, 1, 1, 0, 0, 0]:
+        return 1  # Hinged
+    return 3  # Custom
+
+
+def build_pile_copy_update(piles: list[PileRow], def_name: str = PILE_COPY_DEF_FILE.name) -> str:
+    """New nodes, members, point supports, hinges and line supports in one document (measured: one ESA_XML run,
+    docs/verify/pile-copy.md). New objects refer to each other by their ids in this document; the section and the
+    layer, which exist, by name. Coordinates are written exactly; what is written is checked against the source after."""
+    if not piles:
+        raise ValueError("at least one pile")
+    names = [p.member for p in piles]
+    if len(set(names)) != len(names):
+        raise ValueError("member names must be unique")
+    shared = _reference_ids([p.section for p in piles] + [p.layer for p in piles], _UNLISTED_ID)
+    nodes, members, supports, hinges, beddings = [], [], [], [], []
+    oid = _FIRST_NEW_ID
+    for p in piles:
+        head_id, foot_id, member_id = oid, oid + 1, oid + 2
+        oid += 3
+        for node_id, (name, (x, y, z)) in ((head_id, p.head), (foot_id, p.foot)):
+            nodes.append(_object(node_id, name, [_value(0, name), _exact(1, x), _exact(2, y), _exact(3, z)]))
+        if p.head_is_end:
+            begin, end = (foot_id, p.foot[0]), (head_id, p.head[0])
+        else:
+            begin, end = (head_id, p.head[0]), (foot_id, p.foot[0])
+        members.append(_object(member_id, p.member, [
+            _value(0, p.member), _ref(1, shared[p.layer], p.layer), _ref(2, *begin), _ref(3, *end),
+            _ref(4, shared[p.section], p.section)]))
+        for name, at, system, freedoms in p.supports:
+            node_id, node_name = (head_id, p.head[0]) if at == "head" else (foot_id, p.foot[0])
+            supports.append(_object(oid, name, [_value(0, name), _node_reference(1, node_id, node_name),
+                                                _value(2, _constraint(freedoms)), _value(3, 0), *freedoms.cells(4),
+                                                _value(17, _SYSTEM[system])]))
+            oid += 1
+        for name, position, freedoms in p.hinges:
+            hinges.append(_object(oid, name, [_value(0, name), _beam_reference(1, member_id, p.member),
+                                              _value(2, _POSITION[position]), *freedoms.cells(3)]))
+            oid += 1
+        for name, x1, x2, k_y, k_z in p.beddings:
+            # As the bedding tool writes them (esa_xml.build_update): X and rotations free, Y and Z sprung.
+            beddings.append(_object(oid, name, [
+                _beam_reference(0, member_id, p.member), _value(1, 3), _value(2, 0), _value(3, 0),
+                _value(5, 2), f'<p6 v="{factor_text(k_y)}"/>', _value(7, 2), f'<p8 v="{factor_text(k_z)}"/>',
+                _value(9, 0), _value(11, 0), _value(13, 0), f'<p24 v="{factor_text(x1)}"/>',
+                f'<p25 v="{factor_text(x2)}"/>']))
+            oid += 1
+    parts = [_table(_NODES, "Nodes", ["Name", "Coord X", "Coord Y", "Coord Z"], nodes),
+             _table(_MEMBERS, "Members 1D", ["Name", "Layer", "Beg. node", "End node", "Cross-section"], members)]
+    if supports:
+        parts.append(_table(_POINT_SUPPORTS, "Supports in node", [
+            "Name", "Reference Table", "Constraint", "Type", "X", "Stiffness X", "Y", "Stiffness Y", "Z", "Stiffness Z",
+            "Rx", "Stiffness Rx", "Ry", "Stiffness Ry", "Rz", "Stiffness Rz", "Default size", "System"], supports))
+    if hinges:
+        parts.append(_table(_HINGES, "Hinges on beams", [
+            "Name", "Reference Table", "Position", "ux", "Stiff - ux", "uy", "Stiff - uy", "uz", "Stiff - uz", "fix",
+            "Stiff - fix", "fiy", "Stiff - fiy", "fiz", "Stiff - fiz"], hinges))
+    if beddings:
+        parts.append(_table(_LINE_SUPPORTS, "Line supports on beam", [
+            "Reference Table", "Constraint", "Type", "X", "Stiffness X", "Y", "Stiffness Y", "Z", "Stiffness Z", "Rx",
+            "Stiffness Rx", "Ry", "Stiffness Ry", "Rz", "Stiffness Rz", "Function X", "Function Y", "Function Z",
+            "Function Rx", "Function Ry", "Function Rz", "System", "Coord. definition", "Extent", "Position x1",
+            "Position x2", "Origin"], beddings))
     return _document(parts, def_name)

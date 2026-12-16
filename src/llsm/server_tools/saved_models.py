@@ -13,6 +13,7 @@ from pydantic import Field
 from .. import bedding as bedding_tools
 from .. import combinations as combination_tools
 from .. import move as move_tools
+from .. import piles as pile_tools
 from .. import moving_load as moving_load_tools
 from .. import report as report_tools
 from ..scia import model_lookup
@@ -57,6 +58,12 @@ _kind = Annotated[str | None, Field(description="ULS/UGT, SLS/BGT, linear, envel
 _dx = Annotated[float, Field(description="Shift in global X, in m.")]
 _dy = Annotated[float, Field(description="Shift in global Y, in m.")]
 _dz = Annotated[float, Field(description="Shift in global Z (up), in m.")]
+_pile = Annotated[str, Field(description="Name of the pile to copy: a 1D member of the model, e.g. 'S12'.")]
+_targets = Annotated[list[list[float]], Field(
+    description="Where each new pile's head goes: a list of [x, y] in m (global), e.g. [[3.0, 2.0], [4.5, 2.0]].")]
+_hinged = Annotated[bool | None, Field(
+    description="True: a hinge at each copy's head with the rotations free (only axial force and shear there), also "
+                "when the source pile has none. Leave unset to copy the source's hinges as they are.")]
 
 MOVE_DOC = (
     "Move a whole SAVED SCIA model (.esa) by a vector in m, with its supports and loads: preview writes nothing. "
@@ -64,6 +71,15 @@ MOVE_DOC = (
     "plates and edges follow the nodes. A model that holds anything else (internal edges, averaging strips, sections, "
     "free point or line loads, loads SCIA generated, ...) is refused, with what it holds; say so, nothing is moved. "
     "Always call this first, show the vector, what moves and the extent before and after, and ask once."
+)
+
+PILE_COPY_DOC = (
+    "Copy a pile of a SAVED SCIA model (.esa) to new places: the same length, direction, section and layer, with "
+    "copies of its beddings (line supports), the supports in its end nodes and its hinges; preview writes nothing. "
+    "Each target is the x, y of a new head; the copy is the source moved sideways (the same head and toe level). "
+    "Loads on the pile are not copied. A target is refused when the new head would not lie inside a plate (it "
+    "would not be connected), or would touch something that is there. Always call this first, show the source "
+    "pile, the new piles and their names, and ask once."
 )
 
 
@@ -409,12 +425,66 @@ def register(add, ctx) -> None:
 
     model_move_preview.__doc__ = MOVE_DOC
 
+    # --- Copy a pile ---
+    def _pile_request(pile: str, targets: list[list[float]], hinged: bool | None):
+        bad = [t for t in targets if len(t) != 2]
+        if bad:
+            raise ValueError(f"each target is [x, y] in m; got {bad[:3]}")
+        return pile_tools.PileCopyRequest.of(pile, targets, hinged)
+
+    def pile_copy_preview(model_path: str, pile: _pile, targets: _targets, hinged: _hinged = None) -> dict:
+        path, refused = _find_model(model_path, "preview")
+        if refused is not None:
+            return refused
+        try:
+            request = _pile_request(pile, targets, hinged)
+        except ValueError as exc:
+            return {"ok": False, "action": "preview", "problems": [str(exc)]}
+        return pile_tools.preview_copy(path, request)
+
+    def pile_copy_apply(model_path: str, pile: _pile, targets: _targets, hinged: _hinged = None,
+                        out_dir: str | None = None) -> dict:
+        """Write the piles from pile_copy_preview to a NEW .esa next to the model and check every copy.
+
+        The original is never changed. SCIA must be closed. Same arguments as the preview. Waits up to 4 minutes;
+        then status "running" with a `job`, and pile_copy_status(job) until "done". Trust only `ok`, `mismatches`
+        and `other_changes` (each copy is compared with its source record by record); report `output` to the
+        engineer and that the model must be calculated again."""
+        started = time.monotonic()
+        path, refused = _find_model(model_path, "apply")
+        if refused is not None:
+            return refused
+        try:
+            request = _pile_request(pile, targets, hinged)
+        except ValueError as exc:
+            return {"ok": False, "action": "apply", "problems": [str(exc)]}
+        preview = pile_tools.preview_copy(path, request)
+        if not preview["ok"]:
+            return {**preview, "action": "apply"}
+        target = Path(out_dir) if out_dir else None
+        try:
+            job = pile_tools.jobs.start(str(path), lambda progress: pile_tools.apply_copy(
+                path, request, out_dir=target, progress=progress))
+        except RuntimeError as exc:
+            return {**preview, "action": "apply", "ok": False, "problems": [str(exc)]}
+        return pile_tools.jobs.wait(job.id, pile_tools.MAX_WAIT_S - (time.monotonic() - started))
+
+    def pile_copy_status(job: str, wait_s: float = 240) -> dict:
+        """Wait (at most 4 minutes) for a pile copy started by pile_copy_apply, and return where it is.
+
+        status "running": call again. status "done": the full result; trust only `ok`, `mismatches` and
+        `other_changes`, and report `output`."""
+        return pile_tools.jobs.wait(job, wait_s)
+
+    pile_copy_preview.__doc__ = PILE_COPY_DOC
+
     for fn in (bedding_preview, bedding_apply, moving_load_preview, moving_load_apply,
                report_preview, report_write, combination_factors_preview, combination_factors_apply,
-               model_move_preview, model_move_apply):
+               model_move_preview, model_move_apply, pile_copy_preview, pile_copy_apply):
         add(fn)
     add(combination_factors_status, shared_worker=False)
     add(model_move_status, shared_worker=False)
+    add(pile_copy_status, shared_worker=False)
     # Two status calls at once must not queue behind each other (2 x 240 s > the CLI's 300 s).
     add(report_status, shared_worker=False)
     # Reads a file only (up to a minute on a large model): it must not hold up the SCIA worker.
