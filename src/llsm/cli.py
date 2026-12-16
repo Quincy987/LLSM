@@ -67,6 +67,9 @@ def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] == "pile-copy":
         from llsm.piles.cli import main as pile_copy_main
         return pile_copy_main(sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] == "results-at":
+        from llsm.results.cli import main as results_main
+        return results_main(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == "start-model":
         return start_model_main(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == "diagnose":

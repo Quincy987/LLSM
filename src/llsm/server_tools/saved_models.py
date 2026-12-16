@@ -14,6 +14,7 @@ from .. import bedding as bedding_tools
 from .. import combinations as combination_tools
 from .. import move as move_tools
 from .. import piles as pile_tools
+from .. import results as result_tools
 from .. import moving_load as moving_load_tools
 from .. import report as report_tools
 from ..scia import model_lookup
@@ -61,6 +62,16 @@ _dz = Annotated[float, Field(description="Shift in global Z (up), in m.")]
 _pile = Annotated[str, Field(description="Name of the pile to copy: a 1D member of the model, e.g. 'S12'.")]
 _targets = Annotated[list[list[float]], Field(
     description="Where each new pile's head goes: a list of [x, y] in m (global), e.g. [[3.0, 2.0], [4.5, 2.0]].")]
+_x = Annotated[float, Field(description="x of the point in m (global).")]
+_y = Annotated[float, Field(description="y of the point in m (global).")]
+_z = Annotated[float, Field(description="z of the point in m (global, up positive).")]
+_point_cases = Annotated[list[str] | None, Field(
+    description="Load cases to give (default: the key's cases, else every load case of the model).")]
+_key = Annotated[str | None, Field(
+    description="A combination key to sum: its cases and factors as SCIA shows them at a peak, e.g. "
+                "'1.35*BG1 + 1.5*BG06-3'. Never a label like 'NAME/3': its cases come from the engineer.")]
+_point_combination = Annotated[str | None, Field(
+    description="A Linear combination to sum whole, or the combination the key belongs to (to check it).")]
 _hinged = Annotated[bool | None, Field(
     description="True: a hinge at each copy's head with the rotations free (axial force and shear pass, no "
                 "moment) when the source pile has none there. Unset or false: the source's hinges are copied as "
@@ -81,6 +92,15 @@ PILE_COPY_DOC = (
     "Loads on the pile are not copied. A target is refused when the new head would not lie inside a horizontal "
     "plate (it would not be connected), or would touch something that is there. Always call this first, show the "
     "source pile, the new piles and their names, and ask once."
+)
+
+RESULTS_AT_POINT_DOC = (
+    "Internal forces PER LOAD CASE at a point x, y, z (m) of a SAVED SCIA model, for IDEA: per 1D member N, Vy, Vz, "
+    "Mx, My, Mz and per plate the basic mx, my, mxy, vx, vy, nx, ny, nxy. SCIA calculates a copy (linear) and exports "
+    "the model's own XML document; only rows SCIA printed at that point are given, with their place and distance. "
+    "With a key (cases and factors) or a Linear combination it also gives factor x case summed there; an Envelope "
+    "combination without its key is refused (an envelope is not a sum). Waits up to 4 minutes; then status "
+    "'running' with a `job`, and results_at_point_status(job). The engineer's file is not changed."
 )
 
 
@@ -479,13 +499,41 @@ def register(add, ctx) -> None:
 
     pile_copy_preview.__doc__ = PILE_COPY_DOC
 
+    # --- Results at a point ---
+    def results_at_point(model_path: str, x_m: _x, y_m: _y, z_m: _z, cases: _point_cases = None, key: _key = None,
+                         combination: _point_combination = None) -> dict:
+        started = time.monotonic()
+        path, refused = _find_model(model_path, "results")
+        if refused is not None:
+            return refused
+        request = result_tools.PointRequest(x_m, y_m, z_m, tuple(cases or ()), key, combination)
+        checked, ready = result_tools.check(path, request)
+        if ready is None:
+            return checked
+        try:
+            job = result_tools.jobs.start(str(path), lambda progress: result_tools.results_at_point(
+                path, request, progress=progress))
+        except RuntimeError as exc:
+            return {**checked, "problems": [str(exc)]}
+        return result_tools.jobs.wait(job.id, result_tools.MAX_WAIT_S - (time.monotonic() - started))
+
+    def results_at_point_status(job: str, wait_s: float = 240) -> dict:
+        """Wait (at most 4 minutes) for results started by results_at_point, and return where they are.
+
+        status "running": call again. status "done": the full result; give only the numbers in it, each with its
+        place and distance, and a sum only where it has one."""
+        return result_tools.jobs.wait(job, wait_s)
+
+    results_at_point.__doc__ = RESULTS_AT_POINT_DOC
+
     for fn in (bedding_preview, bedding_apply, moving_load_preview, moving_load_apply,
                report_preview, report_write, combination_factors_preview, combination_factors_apply,
-               model_move_preview, model_move_apply, pile_copy_preview, pile_copy_apply):
+               model_move_preview, model_move_apply, pile_copy_preview, pile_copy_apply, results_at_point):
         add(fn)
     add(combination_factors_status, shared_worker=False)
     add(model_move_status, shared_worker=False)
     add(pile_copy_status, shared_worker=False)
+    add(results_at_point_status, shared_worker=False)
     # Two status calls at once must not queue behind each other (2 x 240 s > the CLI's 300 s).
     add(report_status, shared_worker=False)
     # Reads a file only (up to a minute on a large model): it must not hold up the SCIA worker.
