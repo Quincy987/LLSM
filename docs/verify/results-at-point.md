@@ -147,6 +147,17 @@ holding a copy of the deck named `brugdek.esa`, `LLSM_HOME` at an empty folder; 
   no SCIA, ESA_XML, tool server or port 8765 left; no error in the server's or the panel's log.
 - Screenshots: `Documents\LLSM demo\LLSM-resultaten-in-punt-{1,2,3}.png`.
 
+**Again with the final code (after the reviews, commit 009d9a1):**
+- `llsm results-at` on the deck at (6, 0, 0), BG1 and L1A 02, key 1.2*BG1 + 1.5*LLSM-ML TS L1A 02: ok in 87 s, the
+  column end C2 and the plate node at 0 m, every case with a row, the sums N -75.692 kN, My 42.425 kNm, m_x
+  -229.795 kNm/m, n_xy 342.566 kN/m (SCIA's own envelope values of R5).
+- Refused with exit 1: (3, 2, 0) on the deck (no row, nearest D1 element 12 / node 25, 6 rows per case; 83 s); on
+  N01 the envelope "BGT-freq gr2" without a key (its cases listed; 34 s, before SCIA runs) and a point with BG06-1 (no
+  XML document; 73 s); a key written without spaces around '+' (1 s).
+- The same corner question and the key in the panel: 75 s and 75 s, the same numbers as the command line; the
+  hashes of the deck, its copies and N01 unchanged; the driver ended the panel and its server; no SCIA, ESA_XML,
+  tool server or port 8765 left; no error in the logs.
+
 ## Not verified / not done
 
 - A model whose XML document prints every row (Extreem = Geen): none exists here; the GUI step was not done. The
