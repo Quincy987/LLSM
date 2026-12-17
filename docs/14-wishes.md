@@ -30,8 +30,8 @@ know yet what is wanted).
 | Sebastiaan, 11-12 | "Het voordeel van de componenten is weer dat je precies weet wat ze doen" | rule | Every tool is a tested component; the AI fills in the input ([10](10-plan-moving-load.md) §0) | — |
 | Sebastiaan, 11-12; Berber, 11-12 | Sebastiaan: "een SCIA Engineering report … alle resultaten van de verschillende belastingsgevallen en resultaatklassen op alle onderdelen van de constructie geordend"; Berber: "het maken van een engineeringsreport" is "handmatig altijd veel werk" | partly | Tools `report_preview` / `report_write` / `report_status`, CLI `llsm report`; `docs/verify/report.md`; [13](13-plan-report.md) | The standard LLSM template and its gate ([13](13-plan-report.md) §2, §4.1) need SCIA's GUI |
 | Sebastiaan, 10-30 | "geen licentie op een LLM" | partly | CLI `llsm bedding`, `llsm moving-load`, `llsm report` and `llsm contents` work without a chat; a local model from the menu builds new models (`docs/verify/local-models.md`) | The local chat has 19 tools: `model_contents`, but no beddings, traffic or report. Not run on Ollama or with a real SCIA push and calculation (`docs/verify/local-models.md`, "Not verified") |
-| Geert, 11-24 | Move the whole model "inclusief alle belastingen en opleggingen met {x} meter" | partly | Tools `model_move_preview` / `_apply` / `_status`, CLI `llsm move`: nodes and free surface loads moved, the rest follows the nodes; a new file version, read back; the calculation of a moved fixture gave the same forces (`docs/verify/model-move.md`) | A model holding any other kind of object is refused, named with the measured reason: bridge N01 for 8 kinds (was 14; measured 2026-12-17: averaging strips and sections on plates keep their old place, buckling data are removed and made anew, ...), and 9 of its plate outlines are not read. A calculation makes buckling data for the members (both models measured), so a calculated model with members is refused |
-| Geert, 11-24 | Two piles at {x}, {y} "met dezelfde lengte, doorsnede, beddingen en opleggingen", "scharnierend … zodat ze enkel een axiale kracht opnemen" | partly | Tools `pile_copy_preview` / `_apply` / `_status`, CLI `llsm pile-copy`: the pile with its beddings, end supports and hinges, each copy checked against its source; on the demo deck the copies carry load (`docs/verify/pile-copy.md`) | Models whose members carry SCIA's buckling data are refused: the kademuur and N01 (writing a member removed them all on the kademuur). A head hinge leaves shear at the head: "enkel axiale kracht" needs more than a hinge |
+| Geert, 11-24 | Move the whole model "inclusief alle belastingen en opleggingen met {x} meter" | partly | Tools `model_move_preview` / `_apply` / `_status`, CLI `llsm move`: nodes and free surface loads moved, the rest follows the nodes; a new file version, read back; the calculation of a moved fixture gave the same forces (`docs/verify/model-move.md`) | A model holding any other kind of object is refused, named with the measured reason: bridge N01 for 7 kinds (was 14; measured 2026-12-17: averaging strips and sections on plates keep their old place, storeys, selections and mesh points are not proven, ...), and 9 of its plate outlines are not read. Buckling data, generated loads and 3D mesh data are rebuilt by SCIA's next calculation (buckling data equal to the original per member on N01), so a calculated deck moves |
+| Geert, 11-24 | Two piles at {x}, {y} "met dezelfde lengte, doorsnede, beddingen en opleggingen", "scharnierend … zodat ze enkel een axiale kracht opnemen" | partly | Tools `pile_copy_preview` / `_apply` / `_status`, CLI `llsm pile-copy`: the pile with its beddings, end supports and hinges, each copy checked against its source; on the demo deck the copies carry load (`docs/verify/pile-copy.md`) | Models whose members carry SCIA's buckling data are refused: the kademuur and N01. Three routes measured 2026-12-17, none passes: a pile drawn in SCIA holds data the batch tool cannot write (244 bytes on the kademuur, among them its own place; SCIA's own "Type" column is ignored), and SCIA's OpenAPI rewrote every member when one pile was added. A head hinge leaves shear at the head: "enkel axiale kracht" needs more than a hinge |
 | Geert, 11-24 | Read the new belastingnota for kademuren, then "alle belastinggevallen aan je kademuur model toevoegt"; or a reference design's report | not yet | — | See §2 |
 | Geert, 11-24 | "in alle BGT-frequente belastingcombinaties de combinatiefactor van belastinggevallen {x} t/m {x} aanpassen naar {x}" | works | Tools `combination_factors_preview` / `_apply` / `_status`, CLI `llsm combinations`: per combination old -> new, a new file version, read back; on a copy of bridge N01 108 factors in 101 s (`docs/verify/combination-edit.md`) | Envelope and Linear combinations only; recalculate in SCIA afterwards |
 | Geert, 11-24 | "op mogelijk maatgevende locaties voor een doorsnedetoets in UGT, de combinaties van optredende momenten, normaalkrachten en dwarskrachten klaarzetten om in IDEA" | partly | SCIA's own report of a saved model, calculated on a copy if needed (`docs/verify/report.md`); [11](11-plan-results-to-idea.md) §8 | See §2 |
@@ -69,18 +69,21 @@ loads or loads on plates.
    the kinds named; bridge N01 held 14 such kinds. Measured on a copy (2026-12-17): internal edges,
    intersections, boundaries on plates and the tendon table follow the nodes (identical after a move,
    and a calculated deck holding them gives the same forces); generated loads and 3D mesh data are
-   removed by SCIA's write and made again by its next calculation. 8 kinds still refuse N01, each with
-   what was measured: averaging strips, sections on plates, a dimension line and 4 graphic records keep
-   their old coordinates; buckling data are removed and made anew (not shown to be the engineer's);
-   storeys, selections and mesh points are unchanged but not proven. Behind them, 9 plate outlines
-   LLSM does not read. So N01 is still refused, and so is a calculated model with members (its
-   buckling data).
+   removed by SCIA's write and made again by its next calculation. Buckling data too (second build,
+   same day): one record per member holding only its length in parts, its section's moments of inertia and
+   its material's E; removed from N01 by the write, SCIA's next calculation made all 28 equal to the
+   original. 7 kinds still refuse N01, each with what was measured: averaging strips, sections on
+   plates, a dimension line and 4 graphic records keep their old coordinates; storeys, selections and
+   mesh points are unchanged but not proven. Behind them, 9 plate outlines LLSM does not read. So N01
+   is still refused; a calculated deck moves.
 2. **Copy piles: partly (2026-12-16).** A pile is copied to new places with its beddings, the
    supports in its end nodes and its hinges, and each copy is checked against its source record by
    record; on the demo deck the copies carry load when their head lies inside the plate
-   (`docs/verify/pile-copy.md`). Both real models on this computer are refused: every member carries
-   SCIA's buckling data, which LLSM cannot copy, and writing a member removed them all on the
-   kademuur. A hinge at the head frees the moments, not the shear.
+   (`docs/verify/pile-copy.md`). Both real models on this computer are refused. Measured 2026-12-17:
+   the buckling data are not the problem (SCIA's calculation makes them for the copy too), but a pile
+   drawn in SCIA holds data the batch tool cannot write (244 bytes on the kademuur, among them its own
+   place), the member's "Type" column from SCIA's metadata is ignored, and SCIA's OpenAPI rewrote every
+   member when one pile was pushed. A hinge at the head frees the moments, not the shear.
 3. **Belastingnota: not yet.** The chat can read a document. The load writer only takes variable
    groups with point forces and free surface loads, and only the moving-load tool uses it; a
    kademuur's loads also need permanent groups, line loads and loads on plates or walls. Any route

@@ -29,11 +29,21 @@ LEVEL_M = 0.001  # a plate counts as horizontal when its corners' z differ by le
 # Things SCIA keeps per member that LLSM can neither read per member nor copy: a model holding them is refused,
 # because LLSM cannot tell whether the source pile has one (the copy would silently lack it).
 MEMBER_DATA = {
-    "DataAddSupport.8.00.EP_CSSBucklingPro.1": "buckling data of members",
     "DataAddScia.EP_SectionOnBeam.1": "sections on members",
     "DataAddSupport.EP_PointSupportLine.1": "point supports on members",
     "EP_DataAddStructure.EP_RigidArm.1": "rigid arms",
 }
+# Buckling data: SCIA's calculation makes them again for every member, the copy included (measured 2026-12-17,
+# docs/verify/pile-copy.md). Refused for what was measured on the two real models that hold them, both drawn in SCIA:
+# the batch tool writes a member without a block the source's record holds (244 bytes on the kademuur, among them the
+# pile's own place; its "Type" column from SCIA's metadata is accepted and ignored), and SCIA's OpenAPI rewrote every
+# member and section of the model when one pile was pushed into it.
+BUCKLING = ec.BUCKLING_DATA
+BUCKLING_REFUSAL = ("the piles of this model were most likely drawn in SCIA: its members carry SCIA's buckling data "
+                    "({n} x). On both real models measured such piles hold data LLSM cannot write (on the kademuur a "
+                    "block with the pile's own place, on bridge N01 the member type column), and SCIA's OpenAPI "
+                    "rewrote every member when a pile was added; so a model with buckling data is refused. The "
+                    "buckling data themselves are not the problem: SCIA's next calculation makes them for a copy too")
 # LLSM does not read where openings are: a new head could lie in one, and then it would not be connected.
 OPENINGS = "EP_DSG_Elements.EP_OpenSlab.1"
 # Loads on members LLSM does not attribute to a member: said, because a load on the source is not copied.
@@ -265,6 +275,8 @@ def plan(path: Path, request: PileCopyRequest) -> CopyPlan:
     version = (index.saved_by or "").split("_")
     if len(version) < 3 or not version[2].startswith(ef.TESTED_VERSIONS):
         out.problems.append(f"saved by an untested SCIA ({index.saved_by})")
+    if out.counts.get(BUCKLING):
+        out.problems.append(BUCKLING_REFUSAL.format(n=out.counts[BUCKLING]))
     held = {label: out.counts[p] for p, label in MEMBER_DATA.items() if out.counts.get(p)}
     if held:
         out.problems.append("the model holds data SCIA keeps per member that LLSM cannot read per member or copy, so a "

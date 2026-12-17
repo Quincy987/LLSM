@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## v0.3.32 — Buckling data rebuilt by a calculation (2026-12-17)
+
+### Changed
+- **Een doorgerekend model kan nu verschoven worden: knikgegevens van staven houden een verschuiving niet meer tegen.** Gemeten op kopieën van brug N01, de kademuur en het demodek: elke staaf wijst naar één eigen record met alleen zijn lengte in stukken, de traagheidsmomenten van zijn doorsnede en de E-modulus van zijn materiaal; niets wat een ingenieur instelt. Een berekening schrijft ze altijd opnieuw, met dezelfde inhoud. Bij N01 haalde het wegschrijven van de knopen alle 28 weg, en de volgende berekening maakte ze per staaf exact gelijk aan het origineel; bij de kademuur en het demodek bleven ze onveranderd staan. LLSM meldt nu welke afgeleide gegevens (gegenereerde lasten, 3D-netgegevens, knikgegevens) het wegschrijven heeft weggehaald; blijven knikgegevens staan, dan controleert LLSM ze record voor record. Brug N01 wordt nog geweigerd, nu om 7 soorten en de 9 plaatranden die LLSM niet leest. docs/verify/model-move.md
+- **Een paal kopiëren in een echt model blijft geweigerd, nu met wat er gemeten is.** Drie routes geprobeerd op een kopie van de kademuur: wegschrijven zoals nu en SCIA de knikgegevens laten maken (dat lukt, ook voor de nieuwe paal), de staaf met SCIA's eigen kolom "Type" (wordt genegeerd), en SCIA's OpenAPI (die herschreef elke staaf en doorsnede van het model). Een paal die in SCIA getekend is, bevat gegevens die LLSM niet kan wegschrijven (bij de kademuur een blok met onder meer zijn eigen plek, bij N01 het staaftype kolom). De weigering zegt dat nu, in plaats van dat de knikgegevens niet te kopiëren zijn. docs/verify/pile-copy.md
+
 ## v0.3.31 — Bridge N01's refused kinds measured (2026-12-17)
 
 ### Changed

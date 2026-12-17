@@ -65,6 +65,7 @@ EDGE_LOADS = "DataAddLoad.EP_LineForceSurface.1"
 FREE_LINE_LOADS = "DataAddLoad.EP_LineForceFree.1"
 POINT_MOMENTS = "DataAddLoad.EP_PointMomentPoint.1"
 GENERATED_LOADS = "DataAddLoad.8.00.EP_GeneratedForceSur.1"
+BUCKLING_DATA = "DataAddSupport.8.00.EP_CSSBucklingPro.1"  # one record per 1D member, made by a calculation
 FREE_POINT_FORCES = "DataAddLoad.EP_PointForceFree.1"
 BEAM_POINT_FORCES = "DataAddLoad.EP_PointForceLine.1"
 FREE_SURFACE_LOADS = "DataAddLoad.EP_SurfaceForceFree.1"
