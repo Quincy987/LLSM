@@ -160,6 +160,7 @@ def test_a_raking_pile_keeps_its_rake_and_a_head_hinge_is_added_on_request(monke
     (PileCopyRequest.of("C2", [(float("nan"), 2)]), {}, "not a number"),
     (REQUEST, {"saved_by": "+D_344_17.1.1.1"}, "untested SCIA"),
     (REQUEST, {"counts": {"DataAddSupport.8.00.EP_CSSBucklingPro.1": 32}}, "carry SCIA's buckling data (32 x). On both real models"),
+    (REQUEST, {"counts": {"DataAddSupport.8.00.EP_CSSBucklingPro.1": 32}}, "Multicopy waits for a dialog filled in"),
     (PileCopyRequest.of("C2", [(8, 2)]), {}, "would not lie inside a horizontal plate"),
     (PileCopyRequest.of("C2", [(3, 0.0)]), {}, "would not lie inside a horizontal plate"),  # on its edge: not measured
     (PileCopyRequest.of("C2", [(0.0004, 0.0)]), {}, "coincides with an existing node"),
