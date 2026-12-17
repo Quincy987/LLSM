@@ -190,7 +190,7 @@ Move a whole saved model by a vector in metres: nodes, members, plates, supports
 .venv\Scripts\llsm move brugdek.esa --dz 2 --write
 ```
 
-The first shows what moves, what follows the nodes and the extent before and after; `--write` writes a new `<model>_llsm-NN.esa` with SCIA's batch tool (SCIA closed) and reads it back: every node and free load shifted by the vector, nothing else changed. A model holding any kind of object LLSM cannot move or cannot prove to follow the nodes (free point or line loads, loads on members, openings, rigid arms, sections on plates, ...) is refused with the kinds and counts named. Stored results describe the old place: calculate again. Details: `docs/verify/model-move.md`.
+The first shows what moves, what follows the nodes and the extent before and after; `--write` writes a new `<model>_llsm-NN.esa` with SCIA's batch tool (SCIA closed) and reads it back: every node and free load shifted by the vector, nothing else changed. A model holding any kind of object LLSM cannot move or cannot prove to follow the nodes (free point or line loads, loads on members, openings, rigid arms, sections on plates, ...) is refused with the kinds, counts and what was measured named. Internal edges, intersections and boundaries on plates follow the nodes; loads SCIA generates and its 3D mesh data are removed by the write and made again by the next calculation. A model SCIA has calculated holds buckling data of its members and is refused for those. Stored results describe the old place: calculate again. Details: `docs/verify/model-move.md`.
 
 ---
 

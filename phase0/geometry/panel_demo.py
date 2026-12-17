@@ -1,6 +1,6 @@
 """Drive the real LLSM panel (Claude Code backend) with Geert's sentence and screenshot it. Demo helper, not a test.
 
-  python panel_demo.py <model.esa> "<message 1>" ["<message 2>" ...]
+  python panel_demo.py <model.esa>[;<other.esa>=<name>.esa ...] "<message 1>" ["<message 2>" ...]
 
 The model is copied into phase0/geometry/work/panel/<stamp>/models (LLSM_MODEL_DIRS); LLSM_HOME is a fresh empty
 folder there, so no earlier chat or setting plays a part. This checkout's code runs (PYTHONPATH=src, set by
@@ -127,13 +127,15 @@ def inside(model: str, messages: list[str]) -> int:
 def main(model: str, messages: list[str]) -> int:
     import psutil
 
-    source = Path(model)
     run = WORK / time.strftime("%Y%m%d-%H%M%S")
     models, home = run / "models", run / "home"
     models.mkdir(parents=True)
     home.mkdir()
-    copy = models / source.name
-    shutil.copyfile(source, copy)
+    copy = models
+    for one in model.split(os.pathsep):  # several models: "a.esa;b.esa", each "path=name" to copy it under a name
+        source, _, name = one.partition("=")
+        copy = models / (name or Path(source).name)
+        shutil.copyfile(source, copy)
     env = dict(os.environ, PYTHONPATH=str(ROOT / "src"), LLSM_HOME=str(home), LLSM_MODEL_DIRS=str(models),
                LLSM_DEMO_RUN=str(run), LLSM_DEMO_INSIDE="1")
     proc = subprocess.Popen([sys.executable, __file__, str(copy), *messages], cwd=str(ROOT), env=env)
