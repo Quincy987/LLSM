@@ -1,5 +1,6 @@
-"""What a move needs from the file that the readers do not give: a free surface load's every setting, and the own id
-of each node (to prove a node was moved in place, not added).
+"""What a move needs from the file that the readers do not give: a free surface load's every setting, the own id
+of each node (to prove a node was moved in place, not added), and every record of a kind checked record by record
+(to prove it is unchanged by the move).
 
 Layout of a free surface load (body from the end of its name; measured in phase0/geometry/decode*.py on loads with
 3..6 corners and checked on bridge N01's 150 loads against SCIA's printed report):
@@ -77,6 +78,35 @@ def table_objects(path: Path, progids: tuple[str, ...]) -> dict[str, dict[str, t
         if table in out:
             out[table].update({o.name: (o.own_id, o.body) for o in ec.objects(chunk) if o.name})
     return out
+
+
+@dataclass(frozen=True)
+class Record:
+    """One object of a table, named or not (``esa_contents.objects`` leaves a nameless one's body empty): its own id,
+    its name if it has one, and every byte of it."""
+    own_id: int
+    name: str | None
+    data: bytes  # from its object header to its end
+
+
+def all_records(path: Path, progids: tuple[str, ...]) -> dict[str, list[Record]]:
+    """{progid: every record, in file order} for these tables, in one pass. Check the count against SCIA's object log
+    (``walked_as_logged``) before comparing anything: a block in another layout stops the walk early."""
+    out: dict[str, list[Record]] = {p: [] for p in progids}
+    for chunk in ef.iter_tables(Path(path).read_bytes()):
+        table = ec.table_name(chunk)
+        if table in out:
+            out[table].extend(Record(o.own_id, o.name, chunk[o.start:o.end]) for o in ec.object_spans(chunk))
+    return out
+
+
+def walked_as_logged(records: list[Record], logged: int) -> str | None:
+    """None when every record SCIA logs was walked and own ids are unique, else why the table cannot be compared."""
+    if len(records) != logged:
+        return f"{len(records)} records walked where SCIA counts {logged}"
+    if len({r.own_id for r in records}) != len(records):
+        return "two records share an own id"
+    return None
 
 
 def on_plane(point: tuple[float, float, float], corners: tuple[tuple[float, float, float], ...], tol: float = 1e-6) -> bool:

@@ -80,8 +80,10 @@ _hinged = Annotated[bool | None, Field(
 MOVE_DOC = (
     "Move a whole SAVED SCIA model (.esa) by a vector in m, with its supports and loads: preview writes nothing. "
     "LLSM moves the nodes and the free surface loads; members, plates, supports, hinges and the loads on members, "
-    "plates and edges follow the nodes. A model that holds anything else (internal edges, averaging strips, sections, "
-    "free point or line loads, loads SCIA generated, ...) is refused, with what it holds; say so, nothing is moved. "
+    "plates and edges follow the nodes, as do internal edges, intersections and boundaries on plates. Loads SCIA "
+    "generated and its 3D mesh data are removed by the write and made again by the next calculation "
+    "(`removed_until_a_calculation`): say so. A model that holds anything else (averaging strips, sections on plates, "
+    "buckling data, free point or line loads, ...) is refused, with what it holds and why; say so, nothing is moved. "
     "Always call this first, show the vector, what moves and the extent before and after, and ask once."
 )
 

@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## v0.3.31 — Bridge N01's refused kinds measured (2026-12-17)
+
+### Changed
+- **Bij het verschuiven van een model zijn de 14 soorten van brug N01 gemeten; 6 ervan houden een verschuiving niet meer tegen.** Op een kopie van N01 is elk object van elke soort voor en na een verschuiving vergeleken, en een berekend demodek met dezelfde soorten is verschoven en opnieuw doorgerekend (exact dezelfde krachten). Interne randen van platen, snijlijnen van platen, randen op platen en de voorspantabel gaan mee met de knopen; LLSM controleert ze na het wegschrijven object voor object. Door SCIA gegenereerde lasten en 3D-netgegevens haalt SCIA zelf weg zodra knopen verschuiven; LLSM meldt dat, en de volgende berekening maakt ze opnieuw op de nieuwe plek. De overige soorten weigeren nog steeds, nu met wat er gemeten is: middelingsstroken, snedes op platen en een maatlijn blijven op hun oude plek staan; knikgegevens van staven verdwijnen (N01) of blijven op hun oude coördinaten staan (demodek), en de berekening maakt nieuwe, waarvan niet is aangetoond dat ze gelijk zijn aan die van de ingenieur; bouwlagen, selecties en netpunten veranderen niet, maar zijn niet met een berekening bewezen. Brug N01 wordt daardoor nog steeds geweigerd (8 soorten in plaats van 14, en 9 plaatranden die LLSM niet leest), en een doorgerekend model met staven ook: op beide gemeten modellen maakte de berekening knikgegevens voor elke staaf. docs/verify/model-move.md
+
 ## v0.3.30 — Results per load case at a point (2026-12-16)
 
 ### Added
