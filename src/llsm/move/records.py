@@ -1,5 +1,6 @@
-"""What a move needs from the file that the readers do not give: a free surface load's every setting, and the own id
-of each node (to prove a node was moved in place, not added).
+"""What a move needs from the file that the readers do not give: a free surface load's every setting, the own id
+of each node (to prove a node was moved in place, not added), and every record of a kind checked record by record
+(to prove it is unchanged by the move).
 
 Layout of a free surface load (body from the end of its name; measured in phase0/geometry/decode*.py on loads with
 3..6 corners and checked on bridge N01's 150 loads against SCIA's printed report):
@@ -81,32 +82,11 @@ def table_objects(path: Path, progids: tuple[str, ...]) -> dict[str, dict[str, t
 
 @dataclass(frozen=True)
 class Record:
-    """One object of a table, named or not: its own id, its name if it has one, and every byte of it."""
+    """One object of a table, named or not (``esa_contents.objects`` leaves a nameless one's body empty): its own id,
+    its name if it has one, and every byte of it."""
     own_id: int
     name: str | None
     data: bytes  # from its object header to its end
-
-
-def _walk(chunk: bytes) -> list[Record]:
-    """Every object of one table block, as ``esa_contents.objects`` walks them, but kept whole: a record without a
-    name (whose body that walk leaves empty) is kept with all its bytes, and none is keyed by name."""
-    out: list[Record] = []
-    at = chunk.find(ec._OBJECT)
-    while at >= 0 and chunk[at + 10:at + 15] != ec._ARCHIVE:
-        at = chunk.find(ec._OBJECT, at + 1)
-    while at >= 4 and chunk[at + 10:at + 15] == ec._ARCHIVE:
-        size = struct.unpack_from("<I", chunk, at - 4)[0]
-        end = at + size
-        xml_end = at + 19 + 2 * struct.unpack_from("<I", chunk, at + 15)[0] if at + 19 <= len(chunk) else end + 1
-        if end > len(chunk) or xml_end > end:
-            break
-        named = ec._name_after(chunk, xml_end, end)
-        out.append(Record(struct.unpack_from("<I", chunk, at + 6)[0], named[0] if named else None, chunk[at:end]))
-        nxt = end + 4
-        if chunk[nxt:nxt + 6] != ec._OBJECT:
-            break
-        at = nxt
-    return out[1:]  # the first object is the table's own
 
 
 def all_records(path: Path, progids: tuple[str, ...]) -> dict[str, list[Record]]:
@@ -116,7 +96,7 @@ def all_records(path: Path, progids: tuple[str, ...]) -> dict[str, list[Record]]
     for chunk in ef.iter_tables(Path(path).read_bytes()):
         table = ec.table_name(chunk)
         if table in out:
-            out[table].extend(_walk(chunk))
+            out[table].extend(Record(o.own_id, o.name, chunk[o.start:o.end]) for o in ec.object_spans(chunk))
     return out
 
 

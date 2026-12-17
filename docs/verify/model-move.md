@@ -162,15 +162,18 @@ on plates, 1 dimension line. It lists what follows the nodes (now also 21 intern
 boundaries, the tendon table) and what the write removes until a calculation (168 generated loads, 51 x 3D mesh data).
 With these 8 gone, the 9 unread plate outlines would still refuse it. **N01 does not move yet.**
 
-**What this means for other models.** Every model SCIA has calculated holds buckling data of its members (the deck
-had none before LIN, 4 after). So a calculated model is refused for those, whatever else it holds; an uncalculated
-model with internal edges, intersections, boundaries on plates or a tendon table now moves.
+**What this means for other models.** SCIA's calculation made buckling data for the members: the deck had none
+before LIN and 4 after (4 members); N01 holds 28 (28 members). So a calculated model with members is expected to be
+refused for those, whatever else it holds (measured on these two). An uncalculated model with internal edges,
+intersections, boundaries on plates or a tendon table now moves.
 
 **Through the tool.** Live tests (`tests/live/test_model_move_live.py`, 3 passed in 547 s): the fixture moved and
 calculated the same as before; N01 refused for the 8 kinds with the counts above; the deck with an internal edge moved
 by the tool (the edge checked by record), both calculated with the same forces, and the same deck calculated refused
 for its 4 buckling data only, with the four kinds above under what follows and generated loads and mesh data under
 what the write removes.
+After the code review (the record walker shared with the contents reader, the spike loaded under its own name)
+the three passed again in 536 s.
 
 **In the chat (2026-12-17, this code).** The panel (Claude Code backend, fresh chat, driver
 `phase0/geometry/panel_demo.py`, which now takes several models) with copies of the deck with an internal edge
@@ -232,7 +235,8 @@ sentence and one answer:
 
 - The 8 kinds N01 is still refused for (averaging strips, buckling data, graphic storage, stored selections, mesh
   points, storeys, sections on plates, dimension lines), and the 9 plate outlines LLSM does not read: no real bridge
-  model of the gemeente moves yet. Any calculated model holds buckling data, so it is refused for those.
+  model of the gemeente moves yet. A calculated model with members holds buckling data (both models measured), so
+  it is refused for those.
 - Whether SCIA's new buckling data after a calculation equal what the engineer had (no decoding was done).
 - Forces of N01 itself before and after a move: the calculation proof for the four kinds that now follow is the
   deck's (S6); N01 moved and calculated, but its forces were not compared.

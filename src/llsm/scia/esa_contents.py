@@ -334,10 +334,21 @@ def _name_after(chunk: bytes, start: int, end: int) -> tuple[str, int] | None:
     return None
 
 
-def objects(chunk: bytes) -> list[_Object]:
-    """The records of one table block, walked by their size fields. Stops at the first size that does not
-    land on the next object header, so a block in another layout yields a short list (and fails the count)."""
-    out: list[_Object] = []
+@dataclass(frozen=True)
+class ObjectSpan:
+    """Where one record of a table block lies: its own id, its header and end, and its name if it has one."""
+    own_id: int
+    start: int  # the object header
+    end: int
+    name: str | None
+    body_start: int  # just after the name; ``end`` when there is none
+
+
+def object_spans(chunk: bytes) -> list[ObjectSpan]:
+    """Every record of one table block, walked by their size fields, the table's own first object left out. Stops
+    at the first size that does not land on the next object header, so a block in another layout yields a short
+    list (and fails the count)."""
+    out: list[ObjectSpan] = []
     at = chunk.find(_OBJECT)
     while at >= 0 and chunk[at + 10:at + 15] != _ARCHIVE:  # the same six bytes may occur in the header first
         at = chunk.find(_OBJECT, at + 1)
@@ -348,13 +359,18 @@ def objects(chunk: bytes) -> list[_Object]:
         if end > len(chunk) or xml_end > end:
             break
         named = _name_after(chunk, xml_end, end)
-        name, body = (named[0], chunk[named[1]:end]) if named else (None, b"")
-        out.append(_Object(_u32(chunk, at + 6) or 0, name, body))
+        out.append(ObjectSpan(_u32(chunk, at + 6) or 0, at, end, named[0] if named else None,
+                              named[1] if named else end))
         nxt = end + 4
         if chunk[nxt:nxt + 6] != _OBJECT:
             break
         at = nxt
     return out[1:]  # the first object is the table's own
+
+
+def objects(chunk: bytes) -> list[_Object]:
+    """The records of one table block (``object_spans``), each with the body after its name; empty without one."""
+    return [_Object(s.own_id, s.name, chunk[s.body_start:s.end] if s.name else b"") for s in object_spans(chunk)]
 
 
 # --- per-record layouts (offsets from the end of the name) ----------------------------------------

@@ -7,6 +7,7 @@ itself: LLSM_LIVE_MOVE_MODEL overrides both. Every file is written in a temporar
 The refusal is checked on bridge N01's copy (as in test_against_report_live.py), read only. docs/verify/model-move.md.
 """
 import hashlib
+import importlib.util
 import os
 import shutil
 from pathlib import Path
@@ -105,10 +106,10 @@ def test_an_internal_edge_moves_through_the_tool_and_a_calculated_deck_is_refuse
         pytest.skip(f"{DECK} is not on this computer")
     if esa_xml.running_scia():
         pytest.skip("a SCIA is running; never touch someone's session")
-    import sys
-    sys.path.insert(0, str(ROOT / "phase0" / "move_kinds"))
-    import spike  # noqa: PLC0415
-
+    # Loaded under its own name: phase0/pile_copy has a spike.py too, which test_pile_copy_live.py imports as "spike".
+    found = importlib.util.spec_from_file_location("move_kinds_spike", ROOT / "phase0" / "move_kinds" / "spike.py")
+    spike = importlib.util.module_from_spec(found)
+    found.loader.exec_module(spike)
     spike.WORK = tmp_path / "work"
     model = spike.s6_fixture()
     before = digest(model)
@@ -121,8 +122,8 @@ def test_an_internal_edge_moves_through_the_tool_and_a_calculated_deck_is_refuse
     assert max(abs(v - moved[k][q]) for k, values in original.items() for q, v in values.items()) <= 1.0
 
     preview = preview_move(spike.calculated(model), MoveRequest(*VECTOR))
-    assert list(preview["cannot_be_moved"]) == [next(iter(preview["cannot_be_moved"]))]
-    assert next(iter(preview["cannot_be_moved"])).startswith("buckling data of members")
+    (refused,) = preview["cannot_be_moved"]
+    assert refused.startswith("buckling data of members"), preview["cannot_be_moved"]
     follow = preview["follow_the_nodes"]
     assert all(follow.get(k) for k in ("internal edges of plates", "intersections of 2D members",
                                        "boundaries on plates", "a prestressing tendon table"))

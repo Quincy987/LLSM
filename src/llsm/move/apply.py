@@ -180,7 +180,7 @@ def apply_move(model_path: Path, request: MoveRequest, out_dir: Path | None = No
     if removed:
         result["removed_until_a_calculation"] = removed
         result["warnings"].append("SCIA removed what it derives from the geometry ("
-                                  + ", ".join(f"{n} {k}" for k, n in removed.items())
+                                  + ", ".join(f"{n} x {k}" for k, n in removed.items())
                                   + "); its next calculation makes them again for the new place.")
     result["ok"] = not result["mismatches"] and not result["other_changes"]
     if result["ok"]:
