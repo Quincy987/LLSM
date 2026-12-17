@@ -192,7 +192,16 @@ the three passed again in 536 s.
 - The SHA-256 of N01's source copy, the fixture, and both copies in the run unchanged. No SCIA, ESA_XML, panel or
   tool server left running. The server log has one asyncio `ConnectionResetError` when a client closed its
   connection; the answers were not affected.
-- Screenshots: `Documents\LLSM demo\LLSM-N01-verschuiven-{1-dek-voorbeeld,2-dek-klaar,3-N01-geweigerd}.png`.
+- Again with the final code (after the review: the tool description now says what follows and what a calculation
+  rebuilds), a fourth model added, the calculated deck `brugdek_doorgerekend.esa`: the deck moved (preview 28 s,
+  write 92 s; read apart from the tool 10 of 10 nodes exactly 2 m higher); "En brugdek_doorgerekend.esa, kan die ook
+  2 meter omhoog?" refused in 14 s for its 4 buckling data only, nothing written; N01 refused in 36 s with the 8 kinds,
+  now each with its own reason (graphic storage: "een deel blijft op de oude coördinaten"). The command line the
+  same: `llsm move` wrote a copy of the deck by (1.5, -2, 0.75), ok, 10 of 10 nodes shifted exactly and the edge
+  byte-identical when read apart; the calculated deck refused (exit 1) for 4 buckling data only. All source and copy
+  hashes unchanged; no SCIA, ESA_XML, panel or tool server left; the server log again only the one
+  `ConnectionResetError`.
+- Screenshots: `Documents\LLSM demo\LLSM-N01-verschuiven-{1-dek-voorbeeld,2-dek-klaar,3-dek-doorgerekend-geweigerd,4-N01-geweigerd}.png`.
 
 ## Through the chat
 
