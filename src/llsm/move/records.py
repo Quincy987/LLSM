@@ -79,6 +79,56 @@ def table_objects(path: Path, progids: tuple[str, ...]) -> dict[str, dict[str, t
     return out
 
 
+@dataclass(frozen=True)
+class Record:
+    """One object of a table, named or not: its own id, its name if it has one, and every byte of it."""
+    own_id: int
+    name: str | None
+    data: bytes  # from its object header to its end
+
+
+def _walk(chunk: bytes) -> list[Record]:
+    """Every object of one table block, as ``esa_contents.objects`` walks them, but kept whole: a record without a
+    name (whose body that walk leaves empty) is kept with all its bytes, and none is keyed by name."""
+    out: list[Record] = []
+    at = chunk.find(ec._OBJECT)
+    while at >= 0 and chunk[at + 10:at + 15] != ec._ARCHIVE:
+        at = chunk.find(ec._OBJECT, at + 1)
+    while at >= 4 and chunk[at + 10:at + 15] == ec._ARCHIVE:
+        size = struct.unpack_from("<I", chunk, at - 4)[0]
+        end = at + size
+        xml_end = at + 19 + 2 * struct.unpack_from("<I", chunk, at + 15)[0] if at + 19 <= len(chunk) else end + 1
+        if end > len(chunk) or xml_end > end:
+            break
+        named = ec._name_after(chunk, xml_end, end)
+        out.append(Record(struct.unpack_from("<I", chunk, at + 6)[0], named[0] if named else None, chunk[at:end]))
+        nxt = end + 4
+        if chunk[nxt:nxt + 6] != ec._OBJECT:
+            break
+        at = nxt
+    return out[1:]  # the first object is the table's own
+
+
+def all_records(path: Path, progids: tuple[str, ...]) -> dict[str, list[Record]]:
+    """{progid: every record, in file order} for these tables, in one pass. Check the count against SCIA's object log
+    (``walked_as_logged``) before comparing anything: a block in another layout stops the walk early."""
+    out: dict[str, list[Record]] = {p: [] for p in progids}
+    for chunk in ef.iter_tables(Path(path).read_bytes()):
+        table = ec.table_name(chunk)
+        if table in out:
+            out[table].extend(_walk(chunk))
+    return out
+
+
+def walked_as_logged(records: list[Record], logged: int) -> str | None:
+    """None when every record SCIA logs was walked and own ids are unique, else why the table cannot be compared."""
+    if len(records) != logged:
+        return f"{len(records)} records walked where SCIA counts {logged}"
+    if len({r.own_id for r in records}) != len(records):
+        return "two records share an own id"
+    return None
+
+
 def on_plane(point: tuple[float, float, float], corners: tuple[tuple[float, float, float], ...], tol: float = 1e-6) -> bool:
     """Whether ``point`` lies in the plane of the corners (the first three that are not on one line)."""
     a = corners[0]

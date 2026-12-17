@@ -20,12 +20,24 @@ FOLLOWS_NODES = {
     "DataAddScia.EP_LineHingeSurface.1": "line hinges on plate edges",
     "DataAddLoad.EP_SurfaceForceSurface.1": "surface loads on plates",
     "DataAddLoad.EP_LineForceSurface.1": "line loads on plate edges",
+    # 2026-12-17 (phase0/move_kinds): all 21 of N01 byte-identical by own id after a move (they refer to nodes);
+    # on the deck one added, moved and calculated: forces equal to the last digit.
+    "EP_DSG_Elements.EP_SlabInternalEdge.1": "internal edges of plates",
 }
+# Kinds accepted on record-by-record measurements: the plan reads every record (records.all_records, counted against
+# SCIA's object log) and the read-back compares them by own id.
+CHECKED_BY_RECORD = ("EP_DSG_Elements.EP_SlabInternalEdge.1",)
 # Recomputed by SCIA's calculation: kept by the move, but they describe the model before it.
 REGENERATED = {
     "EP_Model.EP_FEM_Model.1": "the FE mesh",
     "EP_Model.EP_SolverInfo.1": "the solver's record",
+    # 2026-12-17: writing the nodes removes them all (N01 168 and 51, the deck 138 and 5); SCIA's next calculation
+    # makes them again (N01: 168 and 51), and the deck calculated after a move gives the same forces.
+    "DataAddLoad.8.00.EP_GeneratedForceSur.1": "loads SCIA generates from free loads",
+    "DataAddSupport.EP_3DMeshData.1": "3D mesh data",
 }
+# Of those, the ones the write removes: the read-back accepts their count 0 (or unchanged) and says so.
+REMOVED_BY_THE_WRITE = ("DataAddLoad.8.00.EP_GeneratedForceSur.1", "DataAddSupport.EP_3DMeshData.1")
 REGENERATED_FAMILIES = ("EP_Results.", "BasicResults.", "TableResults.")
 # Definitions, settings, libraries, documents and drawing styles: no place in the model.
 NO_PLACE = {
@@ -57,20 +69,21 @@ NO_PLACE_FAMILIES = ("CodeECNew.", "CodeNEN.", "EP_CodeBaseConcrete.", "EP_CodeB
 # GCS, member LCS or load LCS).
 NOT_MOVED = {"EP_DSG_Elements.EP_DataUCS.1": "the user coordinate system (UCS), a drawing aid: it stays where it is"}
 
-# Kinds a move refuses, by what they are where that is known (for the message; still refused).
+# Kinds a move refuses, by what they are and, where measured (2026-12-17, docs/verify/model-move.md), why.
+_UNPROVEN = "unchanged by a move, not proven by a calculation"
 KNOWN_BUT_NOT_HANDLED = {
-    "DataAddLoad.8.00.EP_GeneratedForceSur.1": "loads SCIA generates from free loads",
-    "EP_DSG_Elements.EP_RedistStrip.1": "averaging strips",
-    "EP_DSG_Elements.EP_Intersect.1": "intersections of 2D members",
-    "EP_DSG_Elements.EP_SlabInternalEdge.1": "internal edges of plates",
-    "DataAddScia.EP_SectionOnSlab.1": "sections on plates",
-    "DataAddScia.EP_PointMeshPoint.1": "mesh points",
-    "DataAddSupport.EP_3DMeshData.1": "3D mesh data",
-    "DataAddSupport.8.00.EP_CSSBucklingPro.1": "buckling data of members",
-    "EP_DSG_Elements.8.00.EP_StoreyActivityGroup.1": "storeys",
-    "EP_DSG_Elements.EP_DrawDimensionLine_3D.1": "dimension lines",
-    "EPSelectManager.EP_DBSelectItem.1": "stored selections",
-    "Prestressing.EP_TendonTableIdsESA_EPW.1": "a prestressing tendon table",
+    "EP_DSG_Elements.EP_RedistStrip.1": "averaging strips: they keep their old place (they hold coordinates)",
+    "EP_DSG_Elements.EP_Intersect.1": f"intersections of 2D members: {_UNPROVEN}",
+    "DataAddScia.EP_SectionOnSlab.1": "sections on plates: they keep their old place (they hold coordinates)",
+    "DataAddScia.EP_PointMeshPoint.1": f"mesh points: {_UNPROVEN}",
+    "DataAddSupport.8.00.EP_CSSBucklingPro.1": ("buckling data of members: a move removed all of N01's; a calculation "
+                                                "makes new ones, not shown to be the engineer's"),
+    "EP_DSG_Elements.8.00.EP_StoreyActivityGroup.1": f"storeys: {_UNPROVEN}",
+    "EP_DSG_Elements.EP_DrawDimensionLine_3D.1": "dimension lines: they keep their old place",
+    "EPSelectManager.EP_DBSelectItem.1": f"stored selections: {_UNPROVEN}",
+    "Prestressing.EP_TendonTableIdsESA_EPW.1": f"a prestressing tendon table: {_UNPROVEN}",
+    "DataAddScia.8.00.BoundaryOnSlab.1": f"boundaries on plates: {_UNPROVEN}",
+    "EP_GraphicDsObjects.EP_UniversalDataStorage.1": "graphic storage: some records keep old coordinates (4 of 18 on N01)",
     "DataAddLoad.EP_PointForceFree.1": "free point loads",
     "DataAddLoad.EP_LineForceFree.1": "free line loads",
     "DataAddLoad.EP_PointForceLine.1": "point loads on members",

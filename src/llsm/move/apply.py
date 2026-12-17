@@ -16,15 +16,15 @@ from ..scia import esa_xml
 from ..scia.esa_file import EsaFormatError
 from ..scia.load_xml import FreeSurfaceRow, build_move_update
 from ..scia.output_files import mark_failed, next_output_path
-from . import records
+from . import records, tables
 from .plan import MovePlan, MoveRequest, describe, plan
 
 TOLERANCE_M = 1e-9
 # What the contents reader reads that a move must leave exactly as it was. Members are checked for the shift
 # instead; free surface loads by their own settings.
 _KEPT = ("cases", "case_actions", "groups", "combinations", "nonlinear", "result_classes", "point_supports", "hinges",
-         "line_hinges", "plate_loads", "edge_loads", "free_line_loads", "point_moments", "generated_loads",
-         "point_forces", "line_supports")
+         "line_hinges", "plate_loads", "edge_loads", "free_line_loads", "point_moments", "point_forces",
+         "line_supports")  # generated loads: removed by the write and rebuilt by a calculation (tables.py), by count
 
 
 def _base(action: str, model_path: Path, request: MoveRequest) -> dict:
@@ -109,13 +109,28 @@ def compare(before: MovePlan, after: MovePlan, d: tuple[float, float, float]) ->
     for name in _KEPT:
         if getattr(contents_before, name) != getattr(contents_after, name):
             other.append(f"{name.replace('_', ' ')} changed")
+    checked = {}
+    for kind, recs in before.records.items():
+        after_recs = {r.own_id: r for r in after.records.get(kind, [])}
+        same = sum(1 for r in recs if r.own_id in after_recs and after_recs[r.own_id].data == r.data)
+        if same != len(recs) or len(after_recs) != len(recs):
+            mismatches.append(f"{tables.label(kind)}: {same} of {len(recs)} unchanged after the move")
+        checked[kind] = same
     cb = {p: n for c in before.tables.values() for p, n in c.items()}
     ca = {p: n for c in after.tables.values() for p, n in c.items()}
+    removed = {}
     for progid in sorted(set(cb) | set(ca)):
-        if cb.get(progid) != ca.get(progid):
-            other.append(f"SCIA counts {ca.get(progid, 0)} x {progid}, was {cb.get(progid, 0)}")
-    return mismatches, other, {"nodes": nodes_ok, "members": members_ok, "plates": plates_ok,
-                               "free_surface_loads": surfaces_ok}
+        if cb.get(progid) == ca.get(progid):
+            continue
+        if progid in tables.REMOVED_BY_THE_WRITE and not ca.get(progid):
+            removed[tables.label(progid)] = cb.get(progid, 0)
+            continue
+        other.append(f"SCIA counts {ca.get(progid, 0)} x {progid}, was {cb.get(progid, 0)}")
+    out = {"nodes": nodes_ok, "members": members_ok, "plates": plates_ok, "free_surface_loads": surfaces_ok}
+    out.update({tables.label(k): n for k, n in checked.items()})
+    if removed:
+        out["removed_until_a_calculation"] = removed
+    return mismatches, other, out
 
 
 def apply_move(model_path: Path, request: MoveRequest, out_dir: Path | None = None, planner=plan,
@@ -161,6 +176,12 @@ def apply_move(model_path: Path, request: MoveRequest, out_dir: Path | None = No
         result["output"] = str(mark_failed(output))
         return result
     result["mismatches"], result["other_changes"], result["moved"] = compared
+    removed = result["moved"].pop("removed_until_a_calculation", None)
+    if removed:
+        result["removed_until_a_calculation"] = removed
+        result["warnings"].append("SCIA removed what it derives from the geometry ("
+                                  + ", ".join(f"{n} {k}" for k, n in removed.items())
+                                  + "); its next calculation makes them again for the new place.")
     result["ok"] = not result["mismatches"] and not result["other_changes"]
     if result["ok"]:
         result["output"] = str(output)

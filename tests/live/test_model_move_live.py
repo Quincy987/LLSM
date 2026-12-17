@@ -80,8 +80,12 @@ def test_bridge_n01_is_refused_with_what_it_holds():
     preview = preview_move(BRIDGE, MoveRequest(dz_m=2))
     assert not preview["ok"]
     refused = preview["cannot_be_moved"]
-    # measured 2026-12-15: 14 kinds, among them what SCIA generates from free loads and the plates' internal edges
-    assert refused["loads SCIA generates from free loads (DataAddLoad.8.00.EP_GeneratedForceSur.1)"] == 168
-    assert refused["internal edges of plates (EP_DSG_Elements.EP_SlabInternalEdge.1)"] == 21
-    assert len(refused) == 14
+    # 2026-12-15: 14 kinds. Measured 2026-12-17 (docs/verify/model-move.md): internal edges follow the nodes, generated
+    # loads and 3D mesh data are rebuilt by a calculation; 11 kinds are left, each with what was measured.
+    assert len(refused) == 11
+    assert not any("internal edges" in k or "generates from free loads" in k or "3D mesh" in k for k in refused)
+    assert refused[next(k for k in refused if k.startswith("buckling data of members"))] == 28
+    assert refused[next(k for k in refused if k.startswith("averaging strips: they keep their old place"))] == 43
+    assert preview["follow_the_nodes"]["internal edges of plates"] == 21
+    assert preview["removed_until_a_calculation"] == {"loads SCIA generates from free loads": 168, "3D mesh data": 51}
     assert digest(BRIDGE) == before
