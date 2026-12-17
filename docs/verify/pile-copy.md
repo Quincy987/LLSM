@@ -26,7 +26,8 @@ doorsnede, beddingen en opleggingen", "scharnierend … zodat ze enkel een axial
   marks the file failed. So whatever the copy could not carry over (a property the XML cannot write) shows here,
   named, instead of a silently different pile.
 - **Deny by default.** A model holding data SCIA keeps per member that LLSM can neither attribute to a member nor
-  copy is refused: buckling data, sections on members, point supports on members, rigid arms. A source whose
+  copy is refused: sections on members, point supports on members, rigid arms; a model whose members carry
+  buckling data is refused for what was measured on the real models ("Real models: the routes measured"). A source whose
   member type is not the one XML writes (the u32 at 26 below: column, beam) is refused before writing: the copy
   would come out a general member. A source pile with a bedding whose position LLSM does not read, or a support or hinge not read whole, is refused. Also refused: no or
   more than 50 targets, a target over 5000 m (a value in mm), a head or foot within 1 mm of an existing node, a pile
@@ -125,6 +126,40 @@ What would lift it: a way to write a member with its buckling data and type (a d
 columns; none of the definition files on this computer has them), or SCIA's own copy (the GUI, or the OpenAPI on a
 model it opened), each measured the way the gate was.
 
+## Real models: the routes measured (2026-12-17)
+
+Three routes to copy a pile of a model whose members carry buckling data, each measured on a copy of the kademuur
+(pile S4 to (1.5, 3.5), the pile tool's own plan and check, the refusal bypassed in `phase0/buckling/spike_b.py`
+and `spike_b2.py` only) on the same three things the first bypass failed on: the copy's member record against its
+source's, the buckling data of every member, and nothing else changed. The kademuur's piles are general members
+(type 0), so its gap is not the member type. Sources read only, their SHA-256 unchanged.
+
+| Route | What was written | Member record | Buckling data | Rest of the model | Verdict |
+|---|---|---|---|---|---|
+| B3: write as now, SCIA's calculation remakes the buckling data | the copy through the batch tool (34 s), then LIN (56 s) | 821 bytes where S4's is 1065, before and after the calculation | removed by the write (32 -> 0); after LIN all 32 with their old content and the copy with one equal to S4's | one byte of the foot support differs; SCIA's code setup table 48 -> 72 | fails: the record |
+| B1: the batch tool with the member's "Type" column | as B3, with SCIA's own column `{7ACE87D0-...}` from `Configuration/Metadata/1D_Member_meta.xml`, value 2 and value 100 (column) | 821 bytes, type still 0 in both runs: the column is taken and ignored | as B3 | as B3 | fails: the record |
+| B2: SCIA's OpenAPI on a copy opened by path | a section of the same name, two nodes and the pile pushed through the ADM as the chat builder pushes (status Ok), saved | every one of the 32 existing members rewritten (1065 -> 1101 bytes); the new one 857 bytes, type 0 (the ADM's type could not be set from Python) | all 32 removed | both sections rewritten, a new layer `LayerADM` and a new material; generated loads 10 -> 0 | fails on all three |
+
+- **What the 244 bytes are** (S4 against its copy, after the calculation): a block of 227 bytes the copy lacks,
+  holding a GUID, S4's own x and y (1.31, -1.1) and settings, a GUID of 17 bytes before it, and flags at two
+  places. A member drawn in SCIA carries them; the batch tool writes a member without them.
+- **Control for B2:** opening the copy through the OpenAPI and saving it, with nothing pushed, changes nothing but
+  that code setup table (48 -> 72). So the push itself rewrote the members and sections.
+- **Definition files:** besides SCIA's metadata, 37 definition files on this computer were searched (SCIA's install,
+  this repo, VIKTOR's): none has the member type or a buckling column. SCIA's metadata names the member's buckling
+  fields ("System lengths and buckling settings", "Material and no. of parts", ...): not tried, since the batch
+  tool ignored the plainer "Type" column.
+- **Buckling data themselves** are no longer the problem: one record per member, made by SCIA's calculation from the
+  member's length, section and material (`docs/verify/model-move.md`, "Buckling data after a calculation").
+
+**Verdict:** no route passes, so a model whose members carry buckling data stays refused, now with what was
+measured: "the model's members carry SCIA's buckling data (32 x). SCIA's calculation makes those again, but on both
+real models measured the piles were drawn in SCIA and hold data LLSM cannot write (on the kademuur a block with the
+pile's own place, on bridge N01 the member type column), and SCIA's OpenAPI rewrote every member when a pile was
+added; a copy would not be the same pile". N01 was not written (no route passed on the kademuur). What would lift it: a way to write a member
+with that block (SCIA's own copy in its window, or an OpenAPI call that copies an existing member), measured the
+same way.
+
 ## Through the chat
 
 In the LLSM panel itself (Claude Code backend, the one tool server, a fresh chat, `LLSM_MODEL_DIRS` at a folder
@@ -167,7 +202,8 @@ written from those:
 
 ## Not verified / not done
 
-- Any real model of the gemeente: both on this computer are refused (buckling data), see above.
+- Any real model of the gemeente: both on this computer are refused; three routes measured, none passes (see "Real models: the routes measured").
+- SCIA's member buckling fields from its metadata as XML columns: not tried (the plainer "Type" column was ignored).
 - A pile whose head lies on a plate's edge, in a wall, or on a beam: refused, not measured.
 - A model whose results export fails (the kademuur) cannot be calculated here; the calculation was measured on the
   deck only.
