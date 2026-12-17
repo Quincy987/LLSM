@@ -109,15 +109,18 @@ def compare(before: MovePlan, after: MovePlan, d: tuple[float, float, float]) ->
     for name in _KEPT:
         if getattr(contents_before, name) != getattr(contents_after, name):
             other.append(f"{name.replace('_', ' ')} changed")
+    cb = {p: n for c in before.tables.values() for p, n in c.items()}
+    ca = {p: n for c in after.tables.values() for p, n in c.items()}
     checked = {}
     for kind, recs in before.records.items():
+        if kind in tables.REMOVED_BY_THE_WRITE and not ca.get(kind):
+            continue  # all removed by the write: said below; the next calculation makes them again
         after_recs = {r.own_id: r for r in after.records.get(kind, [])}
         same = sum(1 for r in recs if r.own_id in after_recs and after_recs[r.own_id].data == r.data)
         if same != len(recs) or len(after_recs) != len(recs):
             mismatches.append(f"{tables.label(kind)}: {same} of {len(recs)} unchanged after the move")
-        checked[kind] = same
-    cb = {p: n for c in before.tables.values() for p, n in c.items()}
-    ca = {p: n for c in after.tables.values() for p, n in c.items()}
+        if tables.classify(kind) == "follows the nodes":
+            checked[kind] = same
     removed = {}
     for progid in sorted(set(cb) | set(ca)):
         if cb.get(progid) == ca.get(progid):

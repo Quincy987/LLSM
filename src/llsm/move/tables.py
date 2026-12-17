@@ -29,10 +29,11 @@ FOLLOWS_NODES = {
     "DataAddScia.8.00.BoundaryOnSlab.1": "boundaries on plates",
     "Prestressing.EP_TendonTableIdsESA_EPW.1": "a prestressing tendon table",
 }
+BUCKLING = "DataAddSupport.8.00.EP_CSSBucklingPro.1"
 # Kinds accepted on record-by-record measurements: the plan reads every record (records.all_records, counted against
-# SCIA's object log) and the read-back compares them by own id.
+# SCIA's object log) and the read-back compares them by own id (buckling data only when the write kept them).
 CHECKED_BY_RECORD = ("EP_DSG_Elements.EP_SlabInternalEdge.1", "EP_DSG_Elements.EP_Intersect.1",
-                     "DataAddScia.8.00.BoundaryOnSlab.1", "Prestressing.EP_TendonTableIdsESA_EPW.1")
+                     "DataAddScia.8.00.BoundaryOnSlab.1", "Prestressing.EP_TendonTableIdsESA_EPW.1", BUCKLING)
 # Recomputed by SCIA's calculation: kept by the move, but they describe the model before it.
 REGENERATED = {
     "EP_Model.EP_FEM_Model.1": "the FE mesh",
@@ -41,9 +42,16 @@ REGENERATED = {
     # makes them again (N01: 168 and 51), and the deck calculated after a move gives the same forces.
     "DataAddLoad.8.00.EP_GeneratedForceSur.1": "loads SCIA generates from free loads",
     "DataAddSupport.EP_3DMeshData.1": "3D mesh data",
+    # 2026-12-17 (phase0/buckling): one record per member, pointed at by the member, holding only the member's length
+    # in parts from 0 to its end, the section's Iy and Iz, the material's E and the member's own id (every byte of N01's
+    # 28, the kademuur's 32 and the deck's 4 accounted for). A calculation of the untouched model rewrites them with the
+    # same content; writing N01's nodes removed all 28 and its next calculation made them again equal to the original
+    # per member; on the kademuur and the deck the write kept them unchanged, and a calculation kept the same content.
+    BUCKLING: "buckling data of members",
 }
-# Of those, the ones the write removes: the read-back accepts their count 0 (or unchanged) and says so.
-REMOVED_BY_THE_WRITE = ("DataAddLoad.8.00.EP_GeneratedForceSur.1", "DataAddSupport.EP_3DMeshData.1")
+# Of those, the ones the write may remove: the read-back accepts their count 0 and says so; kept, a kind that is also
+# CHECKED_BY_RECORD must be unchanged record for record.
+REMOVED_BY_THE_WRITE = ("DataAddLoad.8.00.EP_GeneratedForceSur.1", "DataAddSupport.EP_3DMeshData.1", BUCKLING)
 REGENERATED_FAMILIES = ("EP_Results.", "BasicResults.", "TableResults.")
 # Definitions, settings, libraries, documents and drawing styles: no place in the model.
 NO_PLACE = {
@@ -81,9 +89,6 @@ KNOWN_BUT_NOT_HANDLED = {
     "EP_DSG_Elements.EP_RedistStrip.1": "averaging strips: they keep their old place (they hold coordinates)",
     "DataAddScia.EP_SectionOnSlab.1": "sections on plates: they keep their old place (they hold coordinates)",
     "DataAddScia.EP_PointMeshPoint.1": f"mesh points: {_UNPROVEN}",
-    "DataAddSupport.8.00.EP_CSSBucklingPro.1": ("buckling data of members: a move removed all of N01's and left the "
-                                                "deck's at their old coordinates; a calculation makes new ones, not "
-                                                "shown to be the engineer's"),
     "EP_DSG_Elements.8.00.EP_StoreyActivityGroup.1": f"storeys: {_UNPROVEN}",
     "EP_DSG_Elements.EP_DrawDimensionLine_3D.1": "dimension lines: they keep their old place",
     "EPSelectManager.EP_DBSelectItem.1": f"stored selections: {_UNPROVEN}",
