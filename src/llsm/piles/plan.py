@@ -41,14 +41,14 @@ MEMBER_DATA = {
 # phase0/scia_copy): its Copy and Multicopy commands can be started, but only "select all" can be called to select,
 # Copy then returns at once and changes nothing, and Multicopy opens a dialog that must be filled in.
 BUCKLING = ec.BUCKLING_DATA
-BUCKLING_REFUSAL = ("the piles of this model were most likely drawn in SCIA: its members carry SCIA's buckling data "
-                    "({n} x). On both real models measured the member record of such a pile (not its buckling data) holds "
-                    "data LLSM cannot write (on the kademuur a block with the pile's own place, on bridge N01 the "
-                    "member type column), SCIA's OpenAPI rewrote "
-                    "every member when a pile was added, and SCIA's own copy commands cannot be run without its "
-                    "window (Copy returned at once and changed nothing, Multicopy waits for a dialog filled in, "
-                    "and only 'select all' can be called); so a model with buckling data is refused. The buckling data "
-                    "themselves are not the problem: SCIA's next calculation makes them for a copy too")
+BUCKLING_REFUSAL = (
+    "the piles of this model were most likely drawn in SCIA: its members carry SCIA's buckling data ({n} x). On both "
+    "real models measured the member record of such a pile (not its buckling data) holds data LLSM cannot write (on "
+    "the kademuur a block with the pile's own place, on bridge N01 the member type column). SCIA's OpenAPI rewrote "
+    "every member when a pile was added. SCIA's own copy commands cannot be run without its window: Copy returned at "
+    "once and changed nothing, Multicopy waits for a dialog filled in, and only 'select all' can be called. So a "
+    "model with buckling data is refused. The buckling data themselves are not the problem: SCIA's next calculation "
+    "makes them for a copy too")
 # LLSM does not read where openings are: a new head could lie in one, and then it would not be connected.
 OPENINGS = "EP_DSG_Elements.EP_OpenSlab.1"
 # Loads on members LLSM does not attribute to a member: said, because a load on the source is not copied.

@@ -184,8 +184,8 @@ The question: can LLSM have SCIA copy an existing pile itself, without driving i
 **What can be called without a window (A1).** Of SCIA's managed interfaces only these run a SCIA command:
 `IEnvESAApp.ExecuteCommandClsid(id, params, out)`, `ExecuteCommandString(name, params, out)`,
 `ExecuteCommandString_Hide(name, params, out)`, and `AdmToAdmServiceWrapper.CommandESA` (OpenAPI). Nothing in
-`EnvESA80` or `SCIA.OpenAPI` copies, clones or selects an object; the data server (`IEnvESADataServer`) only walks,
-locks and deletes. The OpenAPI's member has no copy either (its ADM push of a new member was measured before: every
+`EnvESA80` or `SCIA.OpenAPI` copies, clones or selects an object; the data server (`IEnvESADataServer`) walks containers and
+objects, locks, deletes and adds an empty container. The OpenAPI's member has no copy either (its ADM push of a new member was measured before: every
 member rewritten).
 
 **SCIA's commands (A2, A3).** SCIA's own command list (`Configuration/Commands.xml`) has Copy
@@ -206,12 +206,12 @@ the same copy):
 | load selection, by id | "Error - CommandId not found!" | nothing changed |
 | select all by id, then Copy by id / by name / hidden, with "1.5;3.5;0" | select all not found; Copy "succeeded" at once, no dialog | nothing changed |
 | select all by id, then Multicopy | as above | nothing changed |
-| select all **by name**, then Copy by id or hidden by name | both "succeeded" in 0.1 to 0.5 s, no dialog | nothing changed |
+| select all **by name** then Copy by id; select all hidden by name then Copy hidden by name | both "succeeded" in 0.1 to 0.5 s, no dialog | nothing changed |
 | select all by name, then **Multicopy by name** | the call did not return in 120 s: SCIA opened its dialog "Meerdere kopiën" (number of copies 4, distance vector x 0, y 5, z 0 m, "Kopieer add. gegevens", OK / Annuleren) and waited | not saved; SCIA stopped |
 
 So selecting works by name but only for everything; Copy returns at once and changes nothing; Multicopy, the one
-command that would do the job (it even copies the additional data, which would bring the beddings and supports), is
-a dialog that needs the number of copies and the vector typed in. Typing into SCIA's window is outside what LLSM
+command that came close (its dialog has an option "Kopieer add. gegevens", copy additional data, which should bring
+the beddings and supports along; not tried), is a dialog that needs the number of copies and the vector typed in. Typing into SCIA's window is outside what LLSM
 does (it only answers its own SCIA's known questions with a button), and selecting S4 alone could not be called at
 all.
 
@@ -226,12 +226,14 @@ candidate passed on the kademuur).
 "Kun je in kademuur.esa een paal toevoegen op x = 1,5 en y = 3,5, met dezelfde lengte, doorsnede, beddingen en
 opleggingen als paal S4?": refused in 12 s, nothing written. The first run's answer said the buckling data hold the
 data LLSM cannot write; the refusal now says "the member record of such a pile (not its buckling data)", and asked
-again the chat said so, named the OpenAPI and SCIA's own Copy and Multicopy, and advised copying S4 in SCIA itself.
+again the chat said so, named the OpenAPI and SCIA's own Copy and Multicopy, and advised copying S4 in SCIA itself. After
+the review the refusal was split into sentences; asked once more (12 s) the chat said the same and added that the
+buckling data are not the problem, and to check after a copy in SCIA that the beddings and supports came along.
 No SCIA, ESA_XML, panel or tool server left; no error in the server's or the panel's log; the kademuur's and N01's
 SHA-256 unchanged. Screenshots: `Documents\LLSM demo\LLSM-paal-scia-kopie-{1-geweigerd,2-multicopy-venster}.png`.
 
-What would still lift it: an engineer copies the pile in SCIA with Multicopy and "Kopieer add. gegevens" (that is
-SCIA's own route); or a decision to let LLSM fill SCIA's dialog in its own hidden SCIA (window driving, which LLSM
+What would still lift it: an engineer copies the pile in SCIA with Multicopy and "Kopieer add. gegevens" (SCIA's own
+route; whether it brings everything along was not measured); or a decision to let LLSM fill SCIA's dialog in its own hidden SCIA (window driving, which LLSM
 does not do now), with a way to select one member; or SCIA's plug-in interface (`RunPlugIn`, not measured here).
 
 ## Through the chat
