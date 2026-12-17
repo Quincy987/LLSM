@@ -99,3 +99,21 @@ def test_a_copied_pile_is_its_source_at_another_place_and_carries_load(fixture, 
         assert abs(head[1]) < 1.0 and abs(head[2]) < 1.0, head  # its head hinge: no moment there
     traffic = CASES[1]  # no self weight in it: the columns' sum is the load, shared and not lost or doubled
     assert abs(sum(foot_n(copied, traffic).values()) - sum(foot_n(base, traffic).values())) < 1.0
+
+
+KADEMUUR = Path.home() / "Documents" / "LLSM demo" / "kademuur_kaal_llsm-01.esa"
+
+
+def test_a_pile_of_a_model_drawn_in_scia_is_refused_with_what_was_measured():
+    """The kademuur's piles were drawn in SCIA (32 buckling records): the batch tool, SCIA's OpenAPI and SCIA's own
+    Copy and Multicopy were measured (docs/verify/pile-copy.md); none gives the same pile without SCIA's window. The
+    preview refuses before anything is written, and the model is only read."""
+    if not KADEMUUR.is_file():
+        pytest.skip(f"{KADEMUUR} is not on this computer")
+    before = digest(KADEMUUR)
+    preview = preview_copy(KADEMUUR, PileCopyRequest.of("S4", [(1.5, 3.5)]))
+    assert not preview["ok"]
+    refusal = next(p for p in preview["problems"] if "buckling data (32 x)" in p)
+    assert "SCIA's own copy commands cannot be run without its window" in refusal
+    assert "Multicopy waits for a dialog filled in" in refusal
+    assert digest(KADEMUUR) == before

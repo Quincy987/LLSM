@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## v0.3.33 — SCIA's own pile copy measured (2026-12-17)
+
+### Changed
+- **Een paal kopiëren in een model dat in SCIA getekend is, blijft geweigerd; de weigering noemt nu ook SCIA's eigen kopieeropdrachten.** Op een kopie van de kademuur is geprobeerd of LLSM SCIA zelf een paal kan laten kopiëren, in LLSM's eigen verborgen SCIA en zonder het venster te bedienen. Alleen "alles selecteren" is aan te roepen, niet één staaf; Kopiëren meldt meteen "gelukt" maar verandert niets, en Meerdere kopieën opent een venster waarin het aantal kopieën en de afstand ingevuld moeten worden. Dat invullen doet LLSM niet. In SCIA zelf kan de ingenieur de paal kopiëren met Meerdere kopieën; de optie "Kopieer add. gegevens" hoort de beddingen en opleggingen mee te nemen (niet gemeten). docs/verify/pile-copy.md
+
 ## v0.3.32 — Buckling data rebuilt by a calculation (2026-12-17)
 
 ### Changed

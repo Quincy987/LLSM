@@ -175,6 +175,67 @@ SCIA itself. The live test `tests/live/test_pile_copy_live.py` on the deck passe
 SCIA, that LLSM cannot write the block with the pile's own place, and that SCIA makes the buckling data at its next
 calculation. `llsm pile-copy` refuses the kademuur with that text (exit 1); the kademuur's SHA-256 unchanged.
 
+## SCIA's own copy (2026-12-17)
+
+The question: can LLSM have SCIA copy an existing pile itself, without driving its window? Measured in
+`phase0/scia_copy/spike.py` (work in gitignored `phase0/scia_copy/work`) on a copy of the kademuur
+(`kademuur_kaal_llsm-01.esa`, SHA-256 `754c78be...` unchanged), pile S4 to (1.5, 3.5).
+
+**What can be called without a window (A1).** Of SCIA's managed interfaces only these run a SCIA command:
+`IEnvESAApp.ExecuteCommandClsid(id, params, out)`, `ExecuteCommandString(name, params, out)`,
+`ExecuteCommandString_Hide(name, params, out)`, and `AdmToAdmServiceWrapper.CommandESA` (OpenAPI). Nothing in
+`EnvESA80` or `SCIA.OpenAPI` copies, clones or selects an object; the data server (`IEnvESADataServer`) walks containers and
+objects, locks, deletes and adds an empty container. The OpenAPI's member has no copy either (its ADM push of a new member was measured before: every
+member rewritten).
+
+**SCIA's commands (A2, A3).** SCIA's own command list (`Configuration/Commands.xml`) has Copy
+(`CMD.MODIFY.COPY`, id `1E487579...`), Multicopy (`CMD.MODIFY.MULTICOPY`, `573C48DF...`) and Move, and for selecting:
+select all, deselect all, load a stored selection, by working plane, by mouse, by cut-out. None takes a parameter:
+the 32 commands with a parameter string are focus, web pages, tutorials and snapping. No command selects one object
+by name or id.
+
+**Each candidate in LLSM's own hidden SCIA** (a fresh start per candidate, the copy opened by path, every SCIA
+window recorded and none clicked, saved only when every call returned; each file compared with a control save of
+the same copy):
+
+| Candidate | What SCIA did | File against the control |
+|---|---|---|
+| control: open and save | — | (the control: only SCIA's code setup table 48 -> 72 against the source, all 32 buckling records the same) |
+| Copy, nothing selected | returned "succeeded" in 0.4 s, no dialog | nothing changed |
+| select all, by id | "Error - CommandId not found!" | nothing changed |
+| load selection, by id | "Error - CommandId not found!" | nothing changed |
+| select all by id, then Copy by id / by name / hidden, with "1.5;3.5;0" | select all not found; Copy "succeeded" at once, no dialog | nothing changed |
+| select all by id, then Multicopy | as above | nothing changed |
+| select all **by name** then Copy by id; select all hidden by name then Copy hidden by name | both "succeeded" in 0.1 to 0.5 s, no dialog | nothing changed |
+| select all by name, then **Multicopy by name** | the call did not return in 120 s: SCIA opened its dialog "Meerdere kopiën" (number of copies 4, distance vector x 0, y 5, z 0 m, "Kopieer add. gegevens", OK / Annuleren) and waited | not saved; SCIA stopped |
+
+So selecting works by name but only for everything; Copy returns at once and changes nothing; Multicopy, the one
+command that came close (its dialog has an option "Kopieer add. gegevens", copy additional data, which should bring
+the beddings and supports along; not tried), is a dialog that needs the number of copies and the vector typed in. Typing into SCIA's window is outside what LLSM
+does (it only answers its own SCIA's known questions with a button), and selecting S4 alone could not be called at
+all.
+
+**Verdict: the gate does not pass.** No route was built. The pile copy's refusal of a model whose members carry
+buckling data now also says "SCIA's own copy commands cannot be run without its window (Copy returned at once and
+changed nothing, Multicopy waits for a dialog filled in, and only 'select all' can be called)". N01 was not tried (no
+candidate passed on the kademuur).
+
+**Through the tool and the chat (this code).** Unit tests: 923 passed. Live tests `tests/live/test_pile_copy_live.py`:
+2 passed in 309 s (the deck's copy as before; the kademuur refused with this text, its SHA-256 unchanged).
+`llsm pile-copy` on copies of the kademuur (S4) and N01 (S1): refused (exit 1), 32 x and 28 x. In the LLSM window,
+"Kun je in kademuur.esa een paal toevoegen op x = 1,5 en y = 3,5, met dezelfde lengte, doorsnede, beddingen en
+opleggingen als paal S4?": refused in 12 s, nothing written. The first run's answer said the buckling data hold the
+data LLSM cannot write; the refusal now says "the member record of such a pile (not its buckling data)", and asked
+again the chat said so, named the OpenAPI and SCIA's own Copy and Multicopy, and advised copying S4 in SCIA itself. After
+the review the refusal was split into sentences; asked once more (12 s) the chat said the same and added that the
+buckling data are not the problem, and to check after a copy in SCIA that the beddings and supports came along.
+No SCIA, ESA_XML, panel or tool server left; no error in the server's or the panel's log; the kademuur's and N01's
+SHA-256 unchanged. Screenshots: `Documents\LLSM demo\LLSM-paal-scia-kopie-{1-geweigerd,2-multicopy-venster}.png`.
+
+What would still lift it: an engineer copies the pile in SCIA with Multicopy and "Kopieer add. gegevens" (SCIA's own
+route; whether it brings everything along was not measured); or a decision to let LLSM fill SCIA's dialog in its own hidden SCIA (window driving, which LLSM
+does not do now), with a way to select one member; or SCIA's plug-in interface (`RunPlugIn`, not measured here).
+
 ## Through the chat
 
 In the LLSM panel itself (Claude Code backend, the one tool server, a fresh chat, `LLSM_MODEL_DIRS` at a folder
@@ -217,7 +278,9 @@ written from those:
 
 ## Not verified / not done
 
-- Any real model of the gemeente: both on this computer are refused; three routes measured, none passes (see "Real models: the routes measured").
+- Any real model of the gemeente: both on this computer are refused; three routes measured and SCIA's own copy
+  commands tried, none passes (see "Real models: the routes measured" and "SCIA's own copy").
+- SCIA's plug-in interface (`IEnvESAApp.RunPlugIn`): not measured.
 - SCIA's member buckling fields from its metadata as XML columns: not tried (the plainer "Type" column was ignored).
 - A pile whose head lies on a plate's edge, in a wall, or on a beam: refused, not measured.
 - A model whose results export fails (the kademuur) cannot be calculated here; the calculation was measured on the
