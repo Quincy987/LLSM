@@ -80,12 +80,50 @@ def test_bridge_n01_is_refused_with_what_it_holds():
     preview = preview_move(BRIDGE, MoveRequest(dz_m=2))
     assert not preview["ok"]
     refused = preview["cannot_be_moved"]
-    # 2026-12-15: 14 kinds. Measured 2026-12-17 (docs/verify/model-move.md): internal edges follow the nodes, generated
-    # loads and 3D mesh data are rebuilt by a calculation; 11 kinds are left, each with what was measured.
-    assert len(refused) == 11
-    assert not any("internal edges" in k or "generates from free loads" in k or "3D mesh" in k for k in refused)
+    # 2026-12-15: 14 kinds. Measured 2026-12-17 (docs/verify/model-move.md): internal edges, intersections, boundaries
+    # on plates and the tendon table follow the nodes, generated loads and 3D mesh data are rebuilt by a calculation;
+    # 8 kinds are left, each with what was measured.
+    assert len(refused) == 8
+    gone = ("internal edges", "intersections", "boundaries on plates", "tendon table", "generates from free loads",
+            "3D mesh")
+    assert not any(g in k for k in refused for g in gone)
     assert refused[next(k for k in refused if k.startswith("buckling data of members"))] == 28
     assert refused[next(k for k in refused if k.startswith("averaging strips: they keep their old place"))] == 43
-    assert preview["follow_the_nodes"]["internal edges of plates"] == 21
+    follow = preview["follow_the_nodes"]
+    assert (follow["internal edges of plates"], follow["intersections of 2D members"], follow["boundaries on plates"],
+            follow["a prestressing tendon table"]) == (21, 39, 96, 1)
     assert preview["removed_until_a_calculation"] == {"loads SCIA generates from free loads": 168, "3D mesh data": 51}
     assert digest(BRIDGE) == before
+
+
+def test_an_internal_edge_moves_through_the_tool_and_a_calculated_deck_is_refused_for_buckling_data_only(tmp_path):
+    """The deck with an internal edge (phase0/move_kinds/spike.py builds it, so the test and the measurement use one
+    model), moved by the tool: the edge checked by record, the forces the same after both are calculated. The same
+    deck calculated holds what SCIA's calculation makes (intersections, boundaries on plates, a tendon table, generated
+    loads, 3D mesh data, buckling data): only the buckling data refuse it. docs/verify/model-move.md."""
+    if not DECK.is_file():
+        pytest.skip(f"{DECK} is not on this computer")
+    if esa_xml.running_scia():
+        pytest.skip("a SCIA is running; never touch someone's session")
+    import sys
+    sys.path.insert(0, str(ROOT / "phase0" / "move_kinds"))
+    import spike  # noqa: PLC0415
+
+    spike.WORK = tmp_path / "work"
+    model = spike.s6_fixture()
+    before = digest(model)
+    result = apply_move(model, MoveRequest(*VECTOR), out_dir=tmp_path)
+    assert result["ok"], (result["problems"], result["mismatches"], result["other_changes"])
+    assert result["moved"]["internal edges of plates"] == 1
+    assert digest(model) == before
+    original, moved = forces(model, tmp_path / "a"), forces(Path(result["output"]), tmp_path / "b")
+    assert original and set(original) == set(moved)
+    assert max(abs(v - moved[k][q]) for k, values in original.items() for q, v in values.items()) <= 1.0
+
+    preview = preview_move(spike.calculated(model), MoveRequest(*VECTOR))
+    assert list(preview["cannot_be_moved"]) == [next(iter(preview["cannot_be_moved"]))]
+    assert next(iter(preview["cannot_be_moved"])).startswith("buckling data of members")
+    follow = preview["follow_the_nodes"]
+    assert all(follow.get(k) for k in ("internal edges of plates", "intersections of 2D members",
+                                       "boundaries on plates", "a prestressing tendon table"))
+    assert set(preview["removed_until_a_calculation"]) == {"loads SCIA generates from free loads", "3D mesh data"}

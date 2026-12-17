@@ -23,10 +23,16 @@ FOLLOWS_NODES = {
     # 2026-12-17 (phase0/move_kinds): all 21 of N01 byte-identical by own id after a move (they refer to nodes);
     # on the deck one added, moved and calculated: forces equal to the last digit.
     "EP_DSG_Elements.EP_SlabInternalEdge.1": "internal edges of plates",
+    # 2026-12-17: identical by own id after a move on N01 (39, 96, 1) and on the calculated deck (4, 4, 1; SCIA's
+    # calculation makes them), whose forces after a calculation of the moved model are equal to the last digit.
+    "EP_DSG_Elements.EP_Intersect.1": "intersections of 2D members",
+    "DataAddScia.8.00.BoundaryOnSlab.1": "boundaries on plates",
+    "Prestressing.EP_TendonTableIdsESA_EPW.1": "a prestressing tendon table",
 }
 # Kinds accepted on record-by-record measurements: the plan reads every record (records.all_records, counted against
 # SCIA's object log) and the read-back compares them by own id.
-CHECKED_BY_RECORD = ("EP_DSG_Elements.EP_SlabInternalEdge.1",)
+CHECKED_BY_RECORD = ("EP_DSG_Elements.EP_SlabInternalEdge.1", "EP_DSG_Elements.EP_Intersect.1",
+                     "DataAddScia.8.00.BoundaryOnSlab.1", "Prestressing.EP_TendonTableIdsESA_EPW.1")
 # Recomputed by SCIA's calculation: kept by the move, but they describe the model before it.
 REGENERATED = {
     "EP_Model.EP_FEM_Model.1": "the FE mesh",
@@ -73,16 +79,14 @@ NOT_MOVED = {"EP_DSG_Elements.EP_DataUCS.1": "the user coordinate system (UCS), 
 _UNPROVEN = "unchanged by a move, not proven by a calculation"
 KNOWN_BUT_NOT_HANDLED = {
     "EP_DSG_Elements.EP_RedistStrip.1": "averaging strips: they keep their old place (they hold coordinates)",
-    "EP_DSG_Elements.EP_Intersect.1": f"intersections of 2D members: {_UNPROVEN}",
     "DataAddScia.EP_SectionOnSlab.1": "sections on plates: they keep their old place (they hold coordinates)",
     "DataAddScia.EP_PointMeshPoint.1": f"mesh points: {_UNPROVEN}",
-    "DataAddSupport.8.00.EP_CSSBucklingPro.1": ("buckling data of members: a move removed all of N01's; a calculation "
-                                                "makes new ones, not shown to be the engineer's"),
+    "DataAddSupport.8.00.EP_CSSBucklingPro.1": ("buckling data of members: a move removed all of N01's and left the "
+                                                "deck's at their old coordinates; a calculation makes new ones, not "
+                                                "shown to be the engineer's"),
     "EP_DSG_Elements.8.00.EP_StoreyActivityGroup.1": f"storeys: {_UNPROVEN}",
     "EP_DSG_Elements.EP_DrawDimensionLine_3D.1": "dimension lines: they keep their old place",
     "EPSelectManager.EP_DBSelectItem.1": f"stored selections: {_UNPROVEN}",
-    "Prestressing.EP_TendonTableIdsESA_EPW.1": f"a prestressing tendon table: {_UNPROVEN}",
-    "DataAddScia.8.00.BoundaryOnSlab.1": f"boundaries on plates: {_UNPROVEN}",
     "EP_GraphicDsObjects.EP_UniversalDataStorage.1": "graphic storage: some records keep old coordinates (4 of 18 on N01)",
     "DataAddLoad.EP_PointForceFree.1": "free point loads",
     "DataAddLoad.EP_LineForceFree.1": "free line loads",
