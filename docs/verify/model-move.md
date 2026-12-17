@@ -259,6 +259,22 @@ file is marked failed.
 3 storeys, 2 sections on plates, 1 dimension line), and behind them still the 9 plate outlines LLSM does not read.
 A calculated deck now moves (its buckling data kept and checked).
 
+**Through the tool, the command line and the chat (this code).**
+- Live tests `tests/live/test_model_move_live.py`: 3 passed in 812 s: the fixture moved and calculated the same;
+  N01 refused for the 7 kinds with buckling data under `rebuilt_by_a_calculation` (168, 51, 28); the deck with an
+  internal edge moved, and the same deck calculated moved too (buckling data kept and checked, generated loads and
+  mesh data removed and said), both calculated with the same forces.
+- `llsm move` on a copy of the calculated deck, `--dz 2 --write`: ok; the warning names the 138 generated loads and
+  5 x 3D mesh data removed; read apart from the tool, 10 of 10 nodes exactly 2 m higher and the 4 buckling records
+  unchanged. On N01's copy: refused (exit 1) for the 7 kinds.
+- The LLSM window (`phase0/geometry/panel_demo.py`, a fresh chat, copies of the calculated deck and the kademuur):
+  "Kun je brugdek_doorgerekend.esa inclusief alle belastingen en opleggingen 2 meter omhoog schuiven?" gave the
+  preview in 30 s and said SCIA makes the generated loads, mesh data and buckling data again at the next
+  calculation; "ja" wrote `brugdek_doorgerekend_llsm-01.esa` in 78 s and named what SCIA removed (read apart: 10 of
+  10 nodes 2 m higher, the 4 buckling records unchanged). The pile question on the kademuur: in
+  `docs/verify/pile-copy.md`. No SCIA, ESA_XML, panel or tool server left; the server log has the one asyncio
+  connection-closed message seen before. Screenshots: `Documents\LLSM demo\LLSM-knikgegevens-{1-dek-voorbeeld,2-dek-klaar}.png`.
+
 Two more things seen on the kademuur's move (not a target of the move, noted for later): its 10 generated loads went
 to 1, not 0, and every save by SCIA (also a plain open and save through the OpenAPI) makes 72 records of a code setup
 table (`CodeECNew.16.00.EP_CompositeSetup_MemberCheck`) where there were 48. Either refuses the kademuur's move at

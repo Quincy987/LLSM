@@ -160,6 +160,13 @@ added; a copy would not be the same pile". N01 was not written (no route passed 
 with that block (SCIA's own copy in its window, or an OpenAPI call that copies an existing member), measured the
 same way.
 
+**The refusal through the command line and the chat (this code).** `llsm pile-copy` on copies of the kademuur (S4
+to (1.5, 3.5)) and N01 (S1 to (5, 5)): refused (exit 1) with the text above, 32 x and 28 x. In the LLSM window, "Kun
+je in kademuur.esa een paal toevoegen op x = 1,5 en y = 3,5, met dezelfde lengte, doorsnede, beddingen en
+opleggingen als paal S4?" was refused in 16 s with that reason, nothing written, and the chat suggested copying S4 in
+SCIA itself. The kademuur's SHA-256 unchanged. Screenshot:
+`Documents\LLSM demo\LLSM-knikgegevens-3-paal-kademuur-geweigerd.png`.
+
 ## Through the chat
 
 In the LLSM panel itself (Claude Code backend, the one tool server, a fresh chat, `LLSM_MODEL_DIRS` at a folder
