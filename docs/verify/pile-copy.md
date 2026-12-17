@@ -154,10 +154,11 @@ source's, the buckling data of every member, and nothing else changed. The kadem
   member's length, section and material (`docs/verify/model-move.md`, "Buckling data after a calculation").
 
 **Verdict:** no route passes, so a model whose members carry buckling data stays refused, now with what was
-measured: "the model's members carry SCIA's buckling data (32 x). SCIA's calculation makes those again, but on both
-real models measured the piles were drawn in SCIA and hold data LLSM cannot write (on the kademuur a block with the
-pile's own place, on bridge N01 the member type column), and SCIA's OpenAPI rewrote every member when a pile was
-added; so a model with buckling data is refused". N01 was not written (no route passed on the kademuur). What would lift it: a way to write a member
+measured: "the piles of this model were most likely drawn in SCIA: its members carry SCIA's buckling data (32 x). On
+both real models measured such piles hold data LLSM cannot write (on the kademuur a block with the pile's own place,
+on bridge N01 the member type column), and SCIA's OpenAPI rewrote every member when a pile was added; so a model with
+buckling data is refused. The buckling data themselves are not the problem: SCIA's next calculation makes them for a
+copy too". N01 was not written (no route passed on the kademuur). What would lift it: a way to write a member
 with that block (SCIA's own copy in its window, or an OpenAPI call that copies an existing member), measured the
 same way.
 
@@ -167,6 +168,12 @@ je in kademuur.esa een paal toevoegen op x = 1,5 en y = 3,5, met dezelfde lengte
 opleggingen als paal S4?" was refused in 16 s with that reason (its last clause then read "a copy would not be the same pile"), nothing written, and the chat suggested copying S4 in
 SCIA itself. The live test `tests/live/test_pile_copy_live.py` on the deck passed again (261 s). The kademuur's SHA-256 unchanged. Screenshot:
 `Documents\LLSM demo\LLSM-knikgegevens-3-paal-kademuur-geweigerd.png`.
+
+**Verify run, final code.** The first chat run with the refusal above read its first sentence the wrong way round
+("the buckling data are not carried over properly"). The refusal now leads with what was measured and ends with
+"the buckling data themselves are not the problem"; asked again, the chat said the piles were most likely drawn in
+SCIA, that LLSM cannot write the block with the pile's own place, and that SCIA makes the buckling data at its next
+calculation. `llsm pile-copy` refuses the kademuur with that text (exit 1); the kademuur's SHA-256 unchanged.
 
 ## Through the chat
 

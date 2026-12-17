@@ -276,6 +276,14 @@ A calculated deck now moves (its buckling data kept and checked).
   `docs/verify/pile-copy.md`. No SCIA, ESA_XML, panel or tool server left; the server log has the one asyncio
   connection-closed message seen before. Screenshots: `Documents\LLSM demo\LLSM-knikgegevens-{1-dek-voorbeeld,2-dek-klaar}.png`.
 
+**Verify run, final code (after the reviews).** `llsm move` wrote a copy of the calculated deck by (1.5, -2, 0.75):
+ok, generated loads and mesh data said as removed, 10 of 10 nodes shifted exactly and the 4 buckling records
+unchanged when read apart; N01's copy refused (exit 1) for the 7 kinds with 168, 28 and 51 under
+`rebuilt_by_a_calculation`. In the LLSM window the calculated deck moved 2 m up (preview 20 s, write 40 s; 10 of 10
+nodes 2 m higher, buckling records unchanged); the preview listed generated loads, mesh data and buckling data as
+"may disappear and are made again at the next calculation". No error in the server's or the panel's log; nothing
+left running; all source hashes unchanged.
+
 Two more things seen on the kademuur's move (not a target of the move, noted for later): its 10 generated loads went
 to 1, not 0, and every save by SCIA (also a plain open and save through the OpenAPI) makes 72 records of a code setup
 table (`CodeECNew.16.00.EP_CompositeSetup_MemberCheck`) where there were 48. Either refuses the kademuur's move at

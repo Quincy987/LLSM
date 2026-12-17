@@ -39,10 +39,11 @@ MEMBER_DATA = {
 # pile's own place; its "Type" column from SCIA's metadata is accepted and ignored), and SCIA's OpenAPI rewrote every
 # member and section of the model when one pile was pushed into it.
 BUCKLING = ec.BUCKLING_DATA
-BUCKLING_REFUSAL = ("the model's members carry SCIA's buckling data ({n} x). SCIA's calculation makes those again, but "
-                    "on both real models measured the piles were drawn in SCIA and hold data LLSM cannot write (on the "
-                    "kademuur a block with the pile's own place, on bridge N01 the member type column), and SCIA's "
-                    "OpenAPI rewrote every member when a pile was added; so a model with buckling data is refused")
+BUCKLING_REFUSAL = ("the piles of this model were most likely drawn in SCIA: its members carry SCIA's buckling data "
+                    "({n} x). On both real models measured such piles hold data LLSM cannot write (on the kademuur a "
+                    "block with the pile's own place, on bridge N01 the member type column), and SCIA's OpenAPI "
+                    "rewrote every member when a pile was added; so a model with buckling data is refused. The "
+                    "buckling data themselves are not the problem: SCIA's next calculation makes them for a copy too")
 # LLSM does not read where openings are: a new head could lie in one, and then it would not be connected.
 OPENINGS = "EP_DSG_Elements.EP_OpenSlab.1"
 # Loads on members LLSM does not attribute to a member: said, because a load on the source is not copied.
