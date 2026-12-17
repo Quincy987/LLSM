@@ -42,8 +42,9 @@ MEMBER_DATA = {
 # Copy then returns at once and changes nothing, and Multicopy opens a dialog that must be filled in.
 BUCKLING = ec.BUCKLING_DATA
 BUCKLING_REFUSAL = ("the piles of this model were most likely drawn in SCIA: its members carry SCIA's buckling data "
-                    "({n} x). On both real models measured such piles hold data LLSM cannot write (on the kademuur a "
-                    "block with the pile's own place, on bridge N01 the member type column), SCIA's OpenAPI rewrote "
+                    "({n} x). On both real models measured the member record of such a pile (not its buckling data) holds "
+                    "data LLSM cannot write (on the kademuur a block with the pile's own place, on bridge N01 the "
+                    "member type column), SCIA's OpenAPI rewrote "
                     "every member when a pile was added, and SCIA's own copy commands cannot be run without its "
                     "window (Copy returned at once and changed nothing, Multicopy waits for a dialog filled in, "
                     "and only 'select all' can be called); so a model with buckling data is refused. The buckling data "

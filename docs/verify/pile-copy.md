@@ -220,6 +220,16 @@ buckling data now also says "SCIA's own copy commands cannot be run without its 
 changed nothing, Multicopy waits for a dialog filled in, and only 'select all' can be called)". N01 was not tried (no
 candidate passed on the kademuur).
 
+**Through the tool and the chat (this code).** Unit tests: 923 passed. Live tests `tests/live/test_pile_copy_live.py`:
+2 passed in 309 s (the deck's copy as before; the kademuur refused with this text, its SHA-256 unchanged).
+`llsm pile-copy` on copies of the kademuur (S4) and N01 (S1): refused (exit 1), 32 x and 28 x. In the LLSM window,
+"Kun je in kademuur.esa een paal toevoegen op x = 1,5 en y = 3,5, met dezelfde lengte, doorsnede, beddingen en
+opleggingen als paal S4?": refused in 12 s, nothing written. The first run's answer said the buckling data hold the
+data LLSM cannot write; the refusal now says "the member record of such a pile (not its buckling data)", and asked
+again the chat said so, named the OpenAPI and SCIA's own Copy and Multicopy, and advised copying S4 in SCIA itself.
+No SCIA, ESA_XML, panel or tool server left; no error in the server's or the panel's log; the kademuur's and N01's
+SHA-256 unchanged. Screenshots: `Documents\LLSM demo\LLSM-paal-scia-kopie-{1-geweigerd,2-multicopy-venster}.png`.
+
 What would still lift it: an engineer copies the pile in SCIA with Multicopy and "Kopieer add. gegevens" (that is
 SCIA's own route); or a decision to let LLSM fill SCIA's dialog in its own hidden SCIA (window driving, which LLSM
 does not do now), with a way to select one member; or SCIA's plug-in interface (`RunPlugIn`, not measured here).
