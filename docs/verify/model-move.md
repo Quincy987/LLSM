@@ -240,8 +240,8 @@ changes with the number of digits of its own id in its XML header.
 SCIA's metadata (`Configuration/Metadata/1D_Member_meta.xml`) names the member's own fields for it ("System lengths
 and buckling settings", "Material and no. of parts", "Cached buckling group", "Secondary member"): they belong to the
 member, not to these records (A0 shows no field for them). The batch tool ignored even a member's "Type" column
-(part B in `docs/verify/pile-copy.md`) and SCIA's OpenAPI rewrote every member when one was added, so neither could
-set one either.
+(part B in `docs/verify/pile-copy.md`) and SCIA's OpenAPI rewrote every member when one was added, so neither route
+was tried for a buckling setting.
 
 **A4, an independent reading.** Not possible here: SCIA's batch tool exports a model's tables only through an XML
 document kept in the model ("standaard document wordt gemist", exit 9, on the kademuur; N01 has none either). The

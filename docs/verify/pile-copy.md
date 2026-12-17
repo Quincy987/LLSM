@@ -137,7 +137,7 @@ source's, the buckling data of every member, and nothing else changed. The kadem
 | Route | What was written | Member record | Buckling data | Rest of the model | Verdict |
 |---|---|---|---|---|---|
 | B3: write as now, SCIA's calculation remakes the buckling data | the copy through the batch tool (34 s), then LIN (56 s) | 821 bytes where S4's is 1065, before and after the calculation | removed by the write (32 -> 0); after LIN all 32 with their old content and the copy with one equal to S4's | one byte of the foot support differs; SCIA's code setup table 48 -> 72 | fails: the record |
-| B1: the batch tool with the member's "Type" column | as B3, with SCIA's own column `{7ACE87D0-...}` from `Configuration/Metadata/1D_Member_meta.xml`, value 2 and value 100 (column) | 821 bytes, type still 0 in both runs: the column is taken and ignored | as B3 | as B3 | fails: the record |
+| B1: the batch tool with the member's "Type" column | as B3, with SCIA's own column `{7ACE87D0-...}` from `Configuration/Metadata/1D_Member_meta.xml`, value 2 and value 100 (column) | 821 bytes, type still 0 in both runs: the column is accepted without an error and ignored | as B3 | as B3 | fails: the record |
 | B2: SCIA's OpenAPI on a copy opened by path | a section of the same name, two nodes and the pile pushed through the ADM as the chat builder pushes (status Ok), saved | every one of the 32 existing members rewritten (1065 -> 1101 bytes); the new one 857 bytes, type 0 (the spike did not set the ADM's type: its generic enum wrapper was not found from Python) | all 32 removed | both sections rewritten, a new layer `LayerADM` and a new material; generated loads 10 -> 0 | fails on all three |
 
 - **What the 244 bytes are** (S4 against its copy, after the calculation): a block of 227 bytes the copy lacks,
@@ -145,8 +145,9 @@ source's, the buckling data of every member, and nothing else changed. The kadem
   places. A member drawn in SCIA carries them; the batch tool writes a member without them.
 - **Control for B2:** opening the copy through the OpenAPI and saving it, with nothing pushed, changes nothing but
   that code setup table (48 -> 72). So the push itself rewrote the members and sections.
-- **Definition files:** besides SCIA's metadata, 37 definition files on this computer were searched (SCIA's install,
-  this repo, VIKTOR's): none has the member type or a buckling column. SCIA's metadata names the member's buckling
+- **Definition files:** besides SCIA's metadata, all 186 definition files under `C:\Development` (this repo, its
+  worktrees, VIKTOR's) and SCIA's own two were searched for the member type's GUID, the buckling settings' GUID and
+  "buckl": none has them (only this spike's own probes). SCIA's metadata names the member's buckling
   fields ("System lengths and buckling settings", "Material and no. of parts", ...): not tried, since the batch
   tool ignored the plainer "Type" column.
 - **Buckling data themselves** are no longer the problem: one record per member, made by SCIA's calculation from the

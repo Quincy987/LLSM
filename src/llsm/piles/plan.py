@@ -36,7 +36,7 @@ MEMBER_DATA = {
 # Buckling data: SCIA's calculation makes them again for every member, the copy included (measured 2026-12-17,
 # docs/verify/pile-copy.md). Refused for what was measured on the two real models that hold them, both drawn in SCIA:
 # the batch tool writes a member without a block the source's record holds (244 bytes on the kademuur, among them the
-# pile's own place; its "Type" column from SCIA's metadata is taken but ignored), and SCIA's OpenAPI rewrote every
+# pile's own place; its "Type" column from SCIA's metadata is accepted and ignored), and SCIA's OpenAPI rewrote every
 # member and section of the model when one pile was pushed into it.
 BUCKLING = ec.BUCKLING_DATA
 BUCKLING_REFUSAL = ("the model's members carry SCIA's buckling data ({n} x). SCIA's calculation makes those again, but "

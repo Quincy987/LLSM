@@ -58,29 +58,26 @@ def pile(model: str, name: str, x: float, y: float, label: str, kind: int | None
     real_buckling = pile_plan.BUCKLING
     pile_plan.BUCKLING = "the buckling refusal bypassed in this spike"  # no table has this name
     real_build = pile_apply.build_pile_copy_update
-    def_file = esa_xml.PILE_COPY_DEF_FILE
+    chosen_def = esa_xml.PILE_COPY_DEF_FILE
     if kind is not None:
-        def_file = def_with_type(folder)
+        chosen_def = def_with_type(folder)
 
         def build(rows, def_name=esa_xml.PILE_COPY_DEF_FILE.name):
             xml = real_build(rows, def_name)
             xml = xml.replace('<h4 t="Cross-section"/>', '<h4 t="Cross-section"/>\n            <h5 t="Type"/>', 1)
-            for r in rows:
-                cell = f'n={load_xml.quoteattr(r.section)}/>'
-                head = f'nm={load_xml.quoteattr(r.member)}>'
-                i = xml.index(head)
-                j = xml.index(cell, i) + len(cell)
+            for r in rows:  # after the member's cross-section cell (p4), whatever the section and layer are named
+                i = xml.index("<p4 ", xml.index(f'nm={load_xml.quoteattr(r.member)}>'))
+                j = xml.index("/>", i) + 2
                 xml = xml[:j] + f'\n           <p5 v="{kind}"/>' + xml[j:]
             return xml
         pile_apply.build_pile_copy_update = build
     real_writer = esa_xml.run_update
 
-    def writer(src, out, xml, timeout, def_file_arg):
+    def writer(src, out, xml, timeout, def_file):  # the tool's own definition file replaced by chosen_def
         (folder / "update.xml").write_text(xml, encoding="utf-8")
-        return real_writer(src, out, xml, timeout=timeout, def_file=def_file)
+        return real_writer(src, out, xml, timeout=timeout, def_file=chosen_def)
     try:
-        result = pile_apply.apply_copy(Path(model), PileCopyRequest(name, ((x, y),)), out_dir=folder,
-                                       writer=lambda s, o, xml, timeout, def_file: writer(s, o, xml, timeout, def_file),
+        result = pile_apply.apply_copy(Path(model), PileCopyRequest(name, ((x, y),)), out_dir=folder, writer=writer,
                                        progress=print)
     finally:
         pile_plan.BUCKLING = real_buckling
