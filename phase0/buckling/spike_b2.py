@@ -41,9 +41,9 @@ def body(ctx, result):
     contents = ec.read_contents(SRC)
     m = next(m for m in contents.members if m.name == PILE)
     top, bottom = (m.begin, m.end) if m.begin[2] > m.end[2] else (m.end, m.begin)
-    result["source_pile"] = {"begin": m.begin, "end": m.end, "section": getattr(m, "section", None),
-                             "length": math.dist(m.begin, m.end)}
-    section = result["source_pile"]["section"] or "CS6  staal"
+    recs = pr.records_of(SRC)  # the pile's own section, by the id its member record names
+    section = pr.names_by_id(recs, pr.SECTIONS)[pr.member_refs(recs[ec.BEAMS][PILE][1]).section_id]
+    result["source_pile"] = {"begin": m.begin, "end": m.end, "section": section, "length": math.dist(m.begin, m.end)}
     t.new_model(ctx, "b2")
     b = ctx.builder
     b.add_material("b2_steel", "Steel", "S235")
@@ -65,7 +65,6 @@ def body(ctx, result):
     sess = ctx.session
     copy = W / f"{SRC.stem}-{time.time_ns()}.esa"
     shutil.copyfile(SRC, copy)
-    from SCIA.OpenAPI import SaveMode  # noqa: F401
     from SciaTools.Kernel.ModelExchangerExtension.Models.Exchange import AdmChangeStatus
 
     def open_it():
@@ -110,7 +109,7 @@ def inspect(result):
         if n in beams:
             refs = pr.member_refs(beams[n][1])
             result[f"member_{n}"] = {"length": len(beams[n][1]), "kind": refs.kind if refs else None,
-                                     "section_id": refs.section if refs else None, "layer_id": refs.layer if refs else None}
+                                     "section_id": refs.section_id if refs else None, "layer_id": refs.layer_id if refs else None}
     result["sections"] = {n: oid for n, (oid, _) in recs[pr.SECTIONS].items()}
     result["layers"] = {n: oid for n, (oid, _) in recs[pr.LAYERS].items()}
     cmp = A.compare(str(SRC), str(target))

@@ -29,9 +29,8 @@ from llsm.scia import esa_contents as ec  # noqa: E402
 from llsm.scia import esa_file as ef  # noqa: E402
 
 WORK = HERE / "work"
-BUCKLING = "DataAddSupport.8.00.EP_CSSBucklingPro.1"
+BUCKLING = ec.BUCKLING_DATA
 XML_END = bytes([13, 0, 10, 0])  # CR LF in UTF-16 after the XML header of a record
-_HEADER_TEXT = ec._HEADER
 
 
 def tables_of(path: Path, keep: tuple[str, ...] = (BUCKLING,)) -> dict:
@@ -39,7 +38,7 @@ def tables_of(path: Path, keep: tuple[str, ...] = (BUCKLING,)) -> dict:
     in one pass; whole records only for the tables in ``keep``."""
     classes, ids, records = {}, {}, {p: [] for p in keep}
     for chunk in ef.iter_tables(Path(path).read_bytes()):
-        match = _HEADER_TEXT.match(chunk)
+        match = ec._HEADER.match(chunk)
         if not match:
             continue
         head = ec._TABLE.match(match.group(2).decode("utf-16le"))
@@ -104,15 +103,16 @@ def member_records(path: Path) -> dict:
 
     A member points to its buckling record ([class GUID][u32 1][u32 id] in the member record); the record ends with
     the member's own id. "content" is the record after its XML header without its own UniqueId GUID (bytes 1..17),
-    so two records can be equal with other ids; "parts" decodes [u32 n] then n parts (positions along the member in
-    m, Iy, Iz in m4, E in Pa)."""
+    so two records can be equal with other ids; "parts" decodes [u32 n] then n parts of five numbers (from and to
+    along the member in m, the section's two moments of inertia in m4, E in Pa), flattened."""
     t = tables_of(path, keep=(BUCKLING, ec.BEAMS))
     bk = next((k for k, v in t["classes"].items() if v == BUCKLING), None)
     by_id = {oid: data for oid, _, data in t["records"][BUCKLING]}
     out = {}
     for oid, name, data in t["records"][ec.BEAMS]:
         at = data.find(bk) if bk else -1
-        ref = struct.unpack_from("<I", data, at + 20)[0] if at >= 0 else None
+        one = at >= 0 and struct.unpack_from("<I", data, at + 16)[0] == 1  # [class GUID][u32 1][u32 id]
+        ref = struct.unpack_from("<I", data, at + 20)[0] if one else None
         rec = by_id.get(ref)
         entry = {"member_id": oid, "ref": ref, "record_id": ref if rec else None}
         if rec:
@@ -120,7 +120,7 @@ def member_records(path: Path) -> dict:
             entry["content"] = tail[:1] + tail[17:]
             entry["tail_member_id"] = struct.unpack_from("<I", tail, len(tail) - 4)[0]
             n = struct.unpack_from("<I", tail, 26)[0]
-            floats = [struct.unpack_from("<d", tail, k)[0] for k in range(38, len(tail) - 4, 8)]
+            floats = [struct.unpack_from("<d", tail, k)[0] for k in range(30, len(tail) - 4, 8)]
             entry["parts"] = {"n": n, "floats": floats}
         out[name] = entry
     return {"members": out, "records": len(by_id), "unowned": sorted(set(by_id) - {e["ref"] for e in out.values()})}
@@ -186,7 +186,6 @@ def dump(path: str, n: int = 2) -> None:
             row = data[at:at + 32]
             text = "".join(chr(b) if 32 <= b < 127 else "." for b in row)
             print(f"{at:5d} {row.hex(' ')}  {text}")
-
 
 
 def layout(path: str) -> dict:
