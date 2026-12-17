@@ -7,6 +7,8 @@ read back unchanged after the nodes moved, and a calculation gave the same colum
 """
 from __future__ import annotations
 
+from ..scia import esa_contents as ec
+
 MOVED_BY_LLSM = {
     "EP_DSG_Elements.EP_StructNode.1": "nodes",
     "DataAddLoad.EP_SurfaceForceFree.1": "free surface loads",
@@ -29,7 +31,7 @@ FOLLOWS_NODES = {
     "DataAddScia.8.00.BoundaryOnSlab.1": "boundaries on plates",
     "Prestressing.EP_TendonTableIdsESA_EPW.1": "a prestressing tendon table",
 }
-BUCKLING = "DataAddSupport.8.00.EP_CSSBucklingPro.1"
+BUCKLING = ec.BUCKLING_DATA
 # Kinds accepted on record-by-record measurements: the plan reads every record (records.all_records, counted against
 # SCIA's object log) and the read-back compares them by own id (buckling data only when the write kept them).
 CHECKED_BY_RECORD = ("EP_DSG_Elements.EP_SlabInternalEdge.1", "EP_DSG_Elements.EP_Intersect.1",
@@ -43,10 +45,11 @@ REGENERATED = {
     "DataAddLoad.8.00.EP_GeneratedForceSur.1": "loads SCIA generates from free loads",
     "DataAddSupport.EP_3DMeshData.1": "3D mesh data",
     # 2026-12-17 (phase0/buckling): one record per member, pointed at by the member, holding only the member's length
-    # in parts from 0 to its end, the section's Iy and Iz, the material's E and the member's own id (every byte of N01's
-    # 28, the kademuur's 32 and the deck's 4 accounted for). A calculation of the untouched model rewrites them with the
-    # same content; writing N01's nodes removed all 28 and its next calculation made them again equal to the original
-    # per member; on the kademuur and the deck the write kept them unchanged, and a calculation kept the same content.
+    # in parts from 0 to its end, the section's two moments of inertia, the material's E and the member's own id
+    # (every byte of N01's 28, the kademuur's 32 and the deck's 4 accounted for). A calculation of the untouched model
+    # rewrites them with the same content; writing N01's nodes removed all 28 and its next calculation made them again
+    # equal to the original per member; on the kademuur and the deck the write kept them unchanged, and a calculation
+    # kept the same content.
     BUCKLING: "buckling data of members",
 }
 # Of those, the ones the write may remove: the read-back accepts their count 0 and says so; kept, a kind that is also

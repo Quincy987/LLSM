@@ -191,16 +191,20 @@ def dump(path: str, n: int = 2) -> None:
 
 def layout(path: str) -> dict:
     """A0: every byte of every buckling record accounted for. After the XML header: [00][UniqueId GUID 16]
-    [9 bytes][u32 n at 26][n parts of 5 f64 at 30: from, to (m along the member), Iy, Iz (m4), E (Pa)][u32 member id].
-    Checked per record: the length, the 9 bytes the same in all, parts contiguous from 0 to the member's length,
-    the member id the one pointing at the record."""
-    from llsm.scia import esa_file as _ef  # noqa: PLC0415
+    [9 bytes][u32 n at 26][n parts of 5 f64 at 30: from, to (m along the member), the section's two moments of
+    inertia (m4), E (Pa)][u32 member id]. Checked per record: the length, the first byte 0, the GUID the UniqueId of
+    the record's own XML header, the 9 bytes the same in all, parts contiguous from 0 to the member's length, the
+    member id the one pointing at the record."""
     recs = member_records(Path(path))["members"]
     lengths = {m.name: math.dist(m.begin, m.end) for m in ec.read_contents(Path(path)).members}
     t = tables_of(Path(path))
-    tails = {}
+    tails, unique = {}, {}
     for oid, _, data in t["records"][BUCKLING]:
-        tails[oid] = data[data.find(XML_END) + 4:]
+        end = data.find(XML_END)
+        tails[oid] = data[end + 4:]
+        xml = data[19:end].decode("utf-16le", errors="replace")  # the XML header starts 19 bytes in
+        at = xml.find("<UniqueId>{")
+        unique[oid] = uuid.UUID(xml[at + 11:at + 47]).bytes_le if at >= 0 else None
     fixed = {tail[17:26] for tail in tails.values()}
     bad = []
     for name, e in recs.items():
@@ -208,6 +212,8 @@ def layout(path: str) -> dict:
             continue
         tail = tails[e["ref"]]
         n = struct.unpack_from("<I", tail, 26)[0]
+        if tail[0] != 0 or tail[1:17] != unique[e["ref"]]:
+            bad.append((name, "head: not 0 and the record's own UniqueId"))
         if len(tail) != 34 + 40 * n:
             bad.append((name, "length"))
             continue

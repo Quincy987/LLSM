@@ -28,7 +28,7 @@ def definition(buckling_type: str) -> str:
     return f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <def_project xmlns="http://www.scia.cz">
  <def_container id="{{ECB5D684-7357-11D4-9F6C-00104BC3B443}}" clsid="{{ECB5D684-7357-11D4-9F6C-00104BC3B443}}" progid="EP_DSG_Elements.EP_Beam.1">
-  <def_table id="C0A38299-A246-4843-AECC-EBEE7CEFD582" name="XML\default" type="vertical" clsid="{{ECB5D684-7357-11D4-9F6C-00104BC3B443}}" progid="EP_DSG_Elements.EP_Beam.1" size="{len(PROPS)}">
+  <def_table id="C0A38299-A246-4843-AECC-EBEE7CEFD582" name="XML\\default" type="vertical" clsid="{{ECB5D684-7357-11D4-9F6C-00104BC3B443}}" progid="EP_DSG_Elements.EP_Beam.1" size="{len(PROPS)}">
    {"".join(cells)}
   </def_table>
  </def_container>

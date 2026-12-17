@@ -1,5 +1,5 @@
 """B2: SCIA's OpenAPI on a COPY of the kademuur opened by path (as the start model is), one new pile pushed through
-the ADM as the chat builder pushes its members, with the member type column; saved to a new file, SCIA closed.
+the ADM as the chat builder pushes its members, trying to set its member type; saved to a new file, SCIA closed.
 
   python spike_b2.py <model.esa> <pile> <x> <y>
 

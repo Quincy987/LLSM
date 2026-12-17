@@ -70,8 +70,8 @@ loads or loads on plates.
    intersections, boundaries on plates and the tendon table follow the nodes (identical after a move,
    and a calculated deck holding them gives the same forces); generated loads and 3D mesh data are
    removed by SCIA's write and made again by its next calculation. Buckling data too (second build,
-   same day): one record per member holding only its length in parts, its section's Iy and Iz and its
-   material's E; removed from N01 by the write, SCIA's next calculation made all 28 equal to the
+   same day): one record per member holding only its length in parts, its section's moments of inertia and
+   its material's E; removed from N01 by the write, SCIA's next calculation made all 28 equal to the
    original. 7 kinds still refuse N01, each with what was measured: averaging strips, sections on
    plates, a dimension line and 4 graphic records keep their old coordinates; storeys, selections and
    mesh points are unchanged but not proven. Behind them, 9 plate outlines LLSM does not read. So N01

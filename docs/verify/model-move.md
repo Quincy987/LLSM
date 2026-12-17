@@ -212,11 +212,12 @@ source copy (`a690bee4...`) and of the kademuur source (`754c78be...`) the same 
 
 **A0, what a record holds.** Every member points to its own record (a reference in the member's record: 28 of 28,
 32 of 32, 4 of 4, all to existing records), and every record ends with that member's own id. After its XML header a
-record is: its own GUID, 9 bytes that are the same in all 60 records, a count n, n parts of five numbers (from and to
-along the member in m, Iy and Iz in m4, E in Pa) and the member's id. Checked on every record of the three models:
-the length is exactly that, the parts run from 0 to the member's length without a gap, and nothing is left over. The
-numbers are the section's and the material's: N01 Iy = Iz = 0.002133 m4 (0.4 x 0.4 m) and 0.000381 (0.26 x 0.26),
-0.000433 / 0.004577 (0.2 x 0.65), E 33.5 GPa; the kademuur 0.000235 with E 210 GPa (its steel tube); the deck
+record is: a zero byte, its own GUID (the UniqueId of its XML header), 9 bytes that are the same in all 64 records,
+a count n, n parts of five numbers (from and to along the member in m, the section's two moments of inertia in m4,
+E in Pa) and the member's id. Checked on every record of the three models: each of these, the length is exactly
+that, the parts run from 0 to the member's length without a gap, and nothing is left over. The numbers are the
+section's and the material's: N01 0.002133 and 0.002133 m4 (0.4 x 0.4 m), 0.000381 (0.26 x 0.26), 0.000433 and
+0.004577 (0.2 x 0.65), E 33.5 GPa; the kademuur 0.000235 with E 210 GPa (its steel tube); the deck
 0.001257 (d 400 mm) with E 30 GPa. Two parts on most members, four on two of N01's. No field holds anything an
 engineer sets: there is no buckling length, factor or setting in it.
 

@@ -138,7 +138,7 @@ source's, the buckling data of every member, and nothing else changed. The kadem
 |---|---|---|---|---|---|
 | B3: write as now, SCIA's calculation remakes the buckling data | the copy through the batch tool (34 s), then LIN (56 s) | 821 bytes where S4's is 1065, before and after the calculation | removed by the write (32 -> 0); after LIN all 32 with their old content and the copy with one equal to S4's | one byte of the foot support differs; SCIA's code setup table 48 -> 72 | fails: the record |
 | B1: the batch tool with the member's "Type" column | as B3, with SCIA's own column `{7ACE87D0-...}` from `Configuration/Metadata/1D_Member_meta.xml`, value 2 and value 100 (column) | 821 bytes, type still 0 in both runs: the column is taken and ignored | as B3 | as B3 | fails: the record |
-| B2: SCIA's OpenAPI on a copy opened by path | a section of the same name, two nodes and the pile pushed through the ADM as the chat builder pushes (status Ok), saved | every one of the 32 existing members rewritten (1065 -> 1101 bytes); the new one 857 bytes, type 0 (the ADM's type could not be set from Python) | all 32 removed | both sections rewritten, a new layer `LayerADM` and a new material; generated loads 10 -> 0 | fails on all three |
+| B2: SCIA's OpenAPI on a copy opened by path | a section of the same name, two nodes and the pile pushed through the ADM as the chat builder pushes (status Ok), saved | every one of the 32 existing members rewritten (1065 -> 1101 bytes); the new one 857 bytes, type 0 (the spike did not set the ADM's type: its generic enum wrapper was not found from Python) | all 32 removed | both sections rewritten, a new layer `LayerADM` and a new material; generated loads 10 -> 0 | fails on all three |
 
 - **What the 244 bytes are** (S4 against its copy, after the calculation): a block of 227 bytes the copy lacks,
   holding a GUID, S4's own x and y (1.31, -1.1) and settings, a GUID of 17 bytes before it, and flags at two
@@ -156,14 +156,14 @@ source's, the buckling data of every member, and nothing else changed. The kadem
 measured: "the model's members carry SCIA's buckling data (32 x). SCIA's calculation makes those again, but on both
 real models measured the piles were drawn in SCIA and hold data LLSM cannot write (on the kademuur a block with the
 pile's own place, on bridge N01 the member type column), and SCIA's OpenAPI rewrote every member when a pile was
-added; a copy would not be the same pile". N01 was not written (no route passed on the kademuur). What would lift it: a way to write a member
+added; so a model with buckling data is refused". N01 was not written (no route passed on the kademuur). What would lift it: a way to write a member
 with that block (SCIA's own copy in its window, or an OpenAPI call that copies an existing member), measured the
 same way.
 
 **The refusal through the command line and the chat (this code).** `llsm pile-copy` on copies of the kademuur (S4
 to (1.5, 3.5)) and N01 (S1 to (5, 5)): refused (exit 1) with the text above, 32 x and 28 x. In the LLSM window, "Kun
 je in kademuur.esa een paal toevoegen op x = 1,5 en y = 3,5, met dezelfde lengte, doorsnede, beddingen en
-opleggingen als paal S4?" was refused in 16 s with that reason, nothing written, and the chat suggested copying S4 in
+opleggingen als paal S4?" was refused in 16 s with that reason (its last clause then read "a copy would not be the same pile"), nothing written, and the chat suggested copying S4 in
 SCIA itself. The live test `tests/live/test_pile_copy_live.py` on the deck passed again (261 s). The kademuur's SHA-256 unchanged. Screenshot:
 `Documents\LLSM demo\LLSM-knikgegevens-3-paal-kademuur-geweigerd.png`.
 

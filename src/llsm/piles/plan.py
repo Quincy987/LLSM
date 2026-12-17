@@ -38,11 +38,11 @@ MEMBER_DATA = {
 # the batch tool writes a member without a block the source's record holds (244 bytes on the kademuur, among them the
 # pile's own place; its "Type" column from SCIA's metadata is taken but ignored), and SCIA's OpenAPI rewrote every
 # member and section of the model when one pile was pushed into it.
-BUCKLING = "DataAddSupport.8.00.EP_CSSBucklingPro.1"
+BUCKLING = ec.BUCKLING_DATA
 BUCKLING_REFUSAL = ("the model's members carry SCIA's buckling data ({n} x). SCIA's calculation makes those again, but "
                     "on both real models measured the piles were drawn in SCIA and hold data LLSM cannot write (on the "
                     "kademuur a block with the pile's own place, on bridge N01 the member type column), and SCIA's "
-                    "OpenAPI rewrote every member when a pile was added; a copy would not be the same pile")
+                    "OpenAPI rewrote every member when a pile was added; so a model with buckling data is refused")
 # LLSM does not read where openings are: a new head could lie in one, and then it would not be connected.
 OPENINGS = "EP_DSG_Elements.EP_OpenSlab.1"
 # Loads on members LLSM does not attribute to a member: said, because a load on the source is not copied.
