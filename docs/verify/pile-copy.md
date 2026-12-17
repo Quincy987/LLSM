@@ -164,7 +164,7 @@ same way.
 to (1.5, 3.5)) and N01 (S1 to (5, 5)): refused (exit 1) with the text above, 32 x and 28 x. In the LLSM window, "Kun
 je in kademuur.esa een paal toevoegen op x = 1,5 en y = 3,5, met dezelfde lengte, doorsnede, beddingen en
 opleggingen als paal S4?" was refused in 16 s with that reason, nothing written, and the chat suggested copying S4 in
-SCIA itself. The kademuur's SHA-256 unchanged. Screenshot:
+SCIA itself. The live test `tests/live/test_pile_copy_live.py` on the deck passed again (261 s). The kademuur's SHA-256 unchanged. Screenshot:
 `Documents\LLSM demo\LLSM-knikgegevens-3-paal-kademuur-geweigerd.png`.
 
 ## Through the chat
